@@ -52,6 +52,30 @@ jobs:
       - name: Run every local check
         run: make check
 
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create passwords for this run
+        run: make secrets
+      - name: Start Kafka, Valkey and Postgres
+        run: make up
+      - name: Test logins and rights
+        run: make itest
+      - name: Show the service logs
+        if: ${{ failure() }}
+        run: docker compose logs --no-color
+      - name: Shut down
+        if: ${{ always() }}
+        run: docker compose --profile test down --volumes
+
   secrets:
     name: Secrets in git history
     runs-on: ubuntu-26.04
@@ -211,7 +235,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [check, secrets, deps, workflows, trivy, semgrep, codeql]
+    needs: [check, integration, secrets, deps, workflows, trivy, semgrep, codeql]
     runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions: {}
