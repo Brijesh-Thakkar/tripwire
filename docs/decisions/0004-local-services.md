@@ -10,6 +10,7 @@ Status: accepted, 2026-12-23
 - **One login for each service, and nothing allowed by default (SEC-23, SEC-25).** Kafka's `admin` is the only super user. The broker and `kafka-init` use it, and the application never does.
 - **Versions match the hosts.** [Neon](https://neon.com/docs/reference/compatibility) uses Postgres 18 for new projects, and [Render](https://render.com/docs/key-value) runs Valkey 8. Dependabot does not propose a new major version of either.
 - **Passwords are files, not environment variables.** `make secrets` creates them in `.secrets/`. Each container is given only the files it needs.
+- **Valkey's passwords are hashed with plain SHA-256.** Its ACL file [supports no other hash](https://valkey.io/topics/acl/). A fast hash is acceptable here only because each password is 256 random bits, so guessing is not possible. It would not be acceptable for passwords that people choose. The app itself has no passwords (SEC-9).
 
 ## What three brokers would change
 
