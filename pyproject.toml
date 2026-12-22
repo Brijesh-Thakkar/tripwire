@@ -40,3 +40,17 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"] # assert is how pytest checks things
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+files = [
+    "sim",
+    "engine",
+    "api",
+    "consumers",
+    "learning",
+    "experiments",
+    "ieee",
+    "tests",
+]
