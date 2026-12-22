@@ -28,7 +28,6 @@ export default defineConfig(
       parserOptions: {
         project: [
           "tsconfig.json",
-          "web/tsconfig.json",
           "edge/tsconfig.json",
           "edge/tsconfig.test.json",
         ],

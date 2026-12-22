@@ -10,6 +10,13 @@ export default defineConfig({
           include: ["*.test.ts"],
         },
       },
+      {
+        test: {
+          name: "edge",
+          environment: "node",
+          include: ["edge/test/**/*.test.ts"],
+        },
+      },
     ],
   },
 });
