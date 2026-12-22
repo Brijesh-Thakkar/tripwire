@@ -1,0 +1,224 @@
+# Checks and scanners for every pull request, for main, and once a week (SEC-31).
+# Jobs get no secrets and use no caches, because a poisoned cache is an attack path.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # Mondays at 04:23 UTC. GitHub is busiest at the start of the hour.
+  workflow_dispatch:
+
+# Each job asks for what it needs.
+permissions: {}
+
+# A new push to a pull request cancels its older run. Other runs never cancel each other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+# Ten minutes at most for a job, plus two for ci-ok, keeps the total within TEST-10's twelve.
+jobs:
+  check:
+    name: Lint, types, tests and build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          check-latest: true
+          package-manager-cache: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          checksum: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
+          enable-cache: false
+      - name: Install locked packages
+        run: make setup
+      - name: Run every local check
+        run: make check
+
+  secrets:
+    name: Secrets in git history
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # every commit, not only the last
+      - name: Install gitleaks
+        run: make tools
+      - name: Scan every commit
+        run: make scan-secrets
+
+  deps:
+    name: Known vulnerabilities in packages
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          check-latest: true
+          package-manager-cache: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          checksum: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
+          enable-cache: false
+      - name: Install locked packages
+        run: make setup
+      - name: Run pip-audit and npm audit
+        run: make scan-deps
+
+  workflows:
+    name: Workflow security
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          check-latest: true
+          package-manager-cache: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          checksum: f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
+          enable-cache: false
+      - name: Install locked packages
+        run: make setup
+      - name: Run zizmor
+        run: make scan-workflows
+
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        run: scripts/install-tools.sh trivy
+      - name: Scan packages and configuration
+        run: >-
+          .tools/bin/trivy filesystem
+          --scanners vuln,misconfig
+          --severity HIGH,CRITICAL
+          --include-dev-deps
+          --exit-code 1
+          --no-progress
+          --disable-telemetry
+          --skip-version-check
+          .
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the code
+        env:
+          # semgrep/semgrep:1.190.0
+          SEMGREP_DIGEST: sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+        run: >-
+          docker run --rm --volume "$PWD:/src:ro" "semgrep/semgrep@$SEMGREP_DIGEST"
+          semgrep scan
+          --config p/default
+          --config p/python
+          --config p/typescript
+          --config p/react
+          --error
+          --metrics=off
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # uploads results to the Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    env:
+      CODEQL_OVERLAY_DATABASE_MODE: none # or CodeQL stores its databases in the Actions cache
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+          trap-caching: false
+          dependency-caching: false
+      - name: Analyze and upload the results
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  # The one check that main requires. It runs even when another job fails, because GitHub
+  # treats a skipped required check as passed.
+  ci-ok:
+    name: ci-ok
+    if: ${{ always() }}
+    needs: [check, secrets, deps, workflows, trivy, semgrep, codeql]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require success from every job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$RESULTS"

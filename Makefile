@@ -1,4 +1,5 @@
-.PHONY: setup format lint types test web-lint web-types web-test web-build web-smoke check
+.PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
+	scan-secrets scan-workflows scan-deps
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -13,6 +14,10 @@ NPM := XDG_CONFIG_HOME="$(CACHE)/config" \
 setup:
 	uv sync --locked
 	$(NPM) ci
+
+# Needed once for the pre-commit hook. Installs into .tools/, inside this repo.
+tools:
+	scripts/install-tools.sh gitleaks
 
 format:
 	uv run --locked ruff format .
@@ -58,3 +63,19 @@ check:
 	$(MAKE) --no-print-directory web-test
 	$(MAKE) --no-print-directory web-build
 	$(MAKE) --no-print-directory web-smoke
+
+# Scans every commit on every branch. Needs make tools.
+scan-secrets:
+	.tools/bin/gitleaks git --redact --verbose --no-banner .
+
+# Offline, so it needs no GitHub token. A workflow it cannot parse is a failure.
+scan-workflows:
+	uv run --locked --group security zizmor --offline --pedantic --strict-collection .
+
+# Checks every locked package, development tools included.
+scan-deps:
+	@mkdir -p $(CACHE)
+	uv export --quiet --locked --all-groups --no-emit-project --output-file $(CACHE)/requirements.txt
+	uv run --locked --group security pip-audit --disable-pip --require-hashes --strict \
+		--progress-spinner off --cache-dir $(CACHE)/pip-audit --requirement $(CACHE)/requirements.txt
+	$(NPM) audit --audit-level=high
