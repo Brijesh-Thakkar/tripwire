@@ -1,7 +1,18 @@
-.PHONY: setup format lint types test check
+.PHONY: setup format lint types test web-lint web-types web-test web-build web-smoke check
+
+# Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
+CACHE := $(CURDIR)/.cache
+NPM := XDG_CONFIG_HOME="$(CACHE)/config" \
+	XDG_CACHE_HOME="$(CACHE)/xdg" \
+	npm_config_cache="$(CACHE)/npm" \
+	WRANGLER_LOG_PATH="$(CACHE)/wrangler-logs" \
+	WRANGLER_SEND_METRICS=false \
+	CLOUDFLARE_CF_FETCH_ENABLED=false \
+	npm
 
 setup:
 	uv sync --locked
+	$(NPM) ci
 
 format:
 	uv run --locked ruff format .
@@ -16,9 +27,34 @@ types:
 test:
 	uv run --locked pytest --cov
 
+# The Worker's runtime types. Lint and type checks both read them.
+edge/worker-configuration.d.ts: edge/wrangler.jsonc package-lock.json
+	$(NPM) run cf-types
+
+web-lint: edge/worker-configuration.d.ts
+	$(NPM) run lint
+
+web-types: edge/worker-configuration.d.ts
+	$(NPM) run types
+
+web-test:
+	$(NPM) test
+
+web-build:
+	$(NPM) run build
+
+# Tests the last build, so run web-build first.
+web-smoke:
+	$(NPM) run smoke
+
 # Runs in order and stops at the first failure. Changes no tracked files.
 check:
 	uv lock --check
 	$(MAKE) --no-print-directory lint
 	$(MAKE) --no-print-directory types
 	$(MAKE) --no-print-directory test
+	$(MAKE) --no-print-directory web-lint
+	$(MAKE) --no-print-directory web-types
+	$(MAKE) --no-print-directory web-test
+	$(MAKE) --no-print-directory web-build
+	$(MAKE) --no-print-directory web-smoke
