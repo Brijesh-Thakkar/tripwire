@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps
+	scan-secrets scan-workflows scan-deps secrets
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -63,6 +63,10 @@ check:
 	$(MAKE) --no-print-directory web-test
 	$(MAKE) --no-print-directory web-build
 	$(MAKE) --no-print-directory web-smoke
+
+# Random passwords for the local Docker stack, in .secrets/. Refuses to replace existing ones.
+secrets:
+	scripts/make-local-secrets.sh
 
 # Scans every commit on every branch. Needs make tools.
 scan-secrets:
