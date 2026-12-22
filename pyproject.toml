@@ -1,0 +1,11 @@
+[project]
+name = "tripwire"
+version = "0.0.0"
+description = "Real-time fraud decision engine on simulated payments"
+readme = "README.md"
+requires-python = "==3.13.*"
+license = "Apache-2.0"
+dependencies = []
+
+[tool.uv]
+package = false
