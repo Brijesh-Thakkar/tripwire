@@ -3,7 +3,6 @@
 Each test runs a copy of the script in a temporary folder, never in this repo.
 """
 
-import hashlib
 import re
 import shutil
 import subprocess
@@ -79,12 +78,21 @@ def test_the_broker_knows_exactly_the_kafka_logins(secrets: Path) -> None:
 
 
 def test_valkey_gets_hashes_and_no_passwords(secrets: Path) -> None:
+    # That each hash matches its password is proven by the integration tests, on the real Valkey.
     acl = (secrets / "valkey-users.acl").read_text(encoding="utf-8")
+    hashes = {}
     for login in ("api", "health"):
-        password = (secrets / f"valkey-{login}.password").read_text(encoding="utf-8")
-        digest = hashlib.sha256(password.encode()).hexdigest()
-        assert f"user {login} on #{digest} " in acl
-        assert password not in acl
+        [line] = [line for line in acl.splitlines() if line.startswith(f"user {login} ")]
+        assert line.count("#") == 1
+        match = re.match(rf"user {login} on #([0-9a-f]{{64}}) ", line)
+        assert match
+        hashes[login] = match[1]
+        assert hashes[login] != (secrets / f"valkey-{login}.password").read_text(encoding="utf-8")
+    assert hashes["api"] != hashes["health"]
+
+    passwords = [(secrets / name).read_text(encoding="utf-8") for name in PASSWORD_FILES]
+    passwords += [kafka_password(secrets, login) for login in KAFKA_LOGINS]
+    assert not any(password in acl for password in passwords)
     assert acl.startswith("user default off ")
 
 
