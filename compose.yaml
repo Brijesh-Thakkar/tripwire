@@ -97,10 +97,15 @@ services:
       POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=scram-sha-256
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     tmpfs:
       - /tmp:size=32m
       - /run/postgresql:size=1m,mode=0775,uid=70,gid=70
-    secrets: [postgres-superuser.password]
+    secrets:
+      - postgres-superuser.password
+      - postgres-migrator.password
+      - postgres-pipeline.password
+      - postgres-api.password
     healthcheck:
       # Over TCP, because the server that runs the first-start scripts listens only on a socket.
       test: [CMD, pg_isready, --quiet, --host=127.0.0.1, --username=postgres]
@@ -130,3 +135,9 @@ secrets:
     file: .secrets/valkey-health.password
   postgres-superuser.password:
     file: .secrets/postgres-superuser.password
+  postgres-migrator.password:
+    file: .secrets/postgres-migrator.password
+  postgres-pipeline.password:
+    file: .secrets/postgres-pipeline.password
+  postgres-api.password:
+    file: .secrets/postgres-api.password
