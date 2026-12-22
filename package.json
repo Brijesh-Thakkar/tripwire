@@ -10,5 +10,20 @@
   "workspaces": [
     "web",
     "edge"
-  ]
+  ],
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.8",
+    "axe-core": "4.14.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-no-unsanitized": "4.1.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
+    "jsdom": "31.3.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
 }
