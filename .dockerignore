@@ -1,0 +1,9 @@
+# Nothing reaches an image unless it is listed here, so .git, .secrets, .env and data stay out.
+*
+!pyproject.toml
+!uv.lock
+!tests
+tests/*
+!tests/__init__.py
+!tests/integration
+**/__pycache__

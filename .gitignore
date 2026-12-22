@@ -5,6 +5,8 @@
 .dev.vars
 *.pem
 *.key
+.secrets/
+.secrets.tmp.*/
 
 # track B data (Kaggle rules): never in git
 data/restricted/
