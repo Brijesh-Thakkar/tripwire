@@ -12,6 +12,15 @@ Early build.
 
 Not measured yet.
 
+## Develop
+
+You need [uv](https://docs.astral.sh/uv/) and `make`.
+
+```bash
+make setup  # install the locked tools
+make check  # lint, types and tests
+```
+
 ## Documentation
 
 - [Product spec](docs/PRD.md)
