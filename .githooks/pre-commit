@@ -1,0 +1,17 @@
+#!/bin/sh
+# Blocks a commit whose staged changes contain a secret (SEC-26).
+set -eu
+
+root="$(git rev-parse --show-toplevel)"
+gitleaks="$root/.tools/bin/gitleaks"
+
+if [ ! -x "$gitleaks" ]; then
+  echo "pre-commit: gitleaks is missing, so this commit is blocked. Run 'make tools'." >&2
+  exit 1
+fi
+
+if ! "$gitleaks" git --staged --redact --verbose --no-banner "$root"; then
+  echo "pre-commit: commit blocked. Remove the secret and stage again." >&2
+  echo "If it was ever real, treat it as leaked and replace it." >&2
+  exit 1
+fi
