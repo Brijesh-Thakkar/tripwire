@@ -32,6 +32,7 @@
     "test": "vitest run",
     "headers": "node scripts/generate-headers.mjs",
     "cf-types": "wrangler types --cwd edge",
-    "build": "vite build web"
+    "build": "vite build web",
+    "smoke": "node scripts/smoke.mjs"
   }
 }
