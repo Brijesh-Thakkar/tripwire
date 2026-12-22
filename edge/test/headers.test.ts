@@ -53,7 +53,7 @@ test("no unsafe- value and no CORS header anywhere", () => {
 });
 
 describe("web/public/_headers", () => {
-  const file = readFileSync(new URL("../../web/public/_headers", import.meta.url), "utf8");
+  const file = readFileSync(`${import.meta.dirname}/../../web/public/_headers`, "utf8");
 
   test("matches the source exactly", () => {
     expect(file).toBe(renderHeadersFile());

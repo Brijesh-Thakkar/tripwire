@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["test"]
+  "include": ["test", "worker-configuration.d.ts"]
 }

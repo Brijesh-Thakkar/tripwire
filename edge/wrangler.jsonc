@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tripwire",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-23",
+  "assets": {
+    "directory": "../web/dist",
+    // Unknown paths get index.html, so links into the app work.
+    "not_found_handling": "single-page-application",
+    // Everything else is served without running the Worker, which costs no daily requests.
+    "run_worker_first": ["/api/*"],
+  },
+}

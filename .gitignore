@@ -26,6 +26,7 @@ htmlcov/
 node_modules/
 dist/
 .wrangler/
+edge/worker-configuration.d.ts
 
 # local Claude Code settings
 .claude/settings.local.json

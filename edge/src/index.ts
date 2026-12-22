@@ -25,4 +25,4 @@ export default {
     }
     return problem(404, "Not Found", "Nothing is served at this address");
   },
-};
+} satisfies ExportedHandler<Env>;

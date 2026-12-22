@@ -30,6 +30,7 @@
     "lint": "eslint --max-warnings 0 .",
     "types": "tsc -p tsconfig.json && tsc -p edge/tsconfig.json && tsc -p edge/tsconfig.test.json",
     "test": "vitest run",
-    "headers": "node scripts/generate-headers.mjs"
+    "headers": "node scripts/generate-headers.mjs",
+    "cf-types": "wrangler types --cwd edge"
   }
 }
