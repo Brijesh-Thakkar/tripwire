@@ -1,4 +1,4 @@
-.PHONY: setup format lint types test web-lint web-types web-test web-build web-smoke check
+.PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -13,6 +13,10 @@ NPM := XDG_CONFIG_HOME="$(CACHE)/config" \
 setup:
 	uv sync --locked
 	$(NPM) ci
+
+# Needed once for the pre-commit hook. Installs into .tools/, inside this repo.
+tools:
+	scripts/install-tools.sh gitleaks
 
 format:
 	uv run --locked ruff format .
