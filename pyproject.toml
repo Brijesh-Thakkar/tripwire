@@ -69,6 +69,8 @@ files = [
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["tests"]
+addopts = ["-m", "not integration"] # `make itest` runs those
+markers = ["integration: needs the services in compose.yaml"]
 strict_markers = true
 strict_config = true
 xfail_strict = true

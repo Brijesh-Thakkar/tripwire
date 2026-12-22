@@ -115,6 +115,32 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # The integration tests: `make itest`.
+  itest:
+    <<: *hardening
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: tests/integration/Dockerfile
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=32m
+    secrets:
+      - kafka-api.properties
+      - kafka-storage.properties
+      - valkey-api.password
+      - valkey-health.password
+      - postgres-migrator.password
+      - postgres-pipeline.password
+      - postgres-api.password
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
 networks:
   internal:
     internal: true
@@ -129,8 +155,14 @@ secrets:
     file: .secrets/kafka-jaas.conf
   kafka-admin.properties:
     file: .secrets/kafka-admin.properties
+  kafka-api.properties:
+    file: .secrets/kafka-api.properties
+  kafka-storage.properties:
+    file: .secrets/kafka-storage.properties
   valkey-users.acl:
     file: .secrets/valkey-users.acl
+  valkey-api.password:
+    file: .secrets/valkey-api.password
   valkey-health.password:
     file: .secrets/valkey-health.password
   postgres-superuser.password:
