@@ -11,6 +11,15 @@ export default defineConfig({
         },
       },
       {
+        extends: "./web/vite.config.ts",
+        test: {
+          name: "web",
+          root: "web",
+          environment: "jsdom",
+          include: ["src/**/*.test.{ts,tsx}"],
+        },
+      },
+      {
         test: {
           name: "edge",
           environment: "node",
