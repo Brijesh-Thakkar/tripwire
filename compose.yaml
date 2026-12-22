@@ -42,6 +42,29 @@ services:
       start_period: 60s
       start_interval: 5s
 
+  # Runs once and stops. Creates the topics and access rules, and can safely run again.
+  kafka-init:
+    <<: *hardening
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    mem_limit: 256m
+    command: [/usr/local/bin/kafka-init]
+    environment:
+      KAFKA_HEAP_OPTS: -Xmx96m
+      LOG_DIR: /tmp/logs
+    volumes:
+      - ./scripts/kafka-init.sh:/usr/local/bin/kafka-init:ro
+      - ./config/kafka-topics.txt:/etc/tripwire/kafka-topics.txt:ro
+    tmpfs:
+      - /tmp:size=32m
+      # Unused, but the image would add a volume for each.
+      - /etc/kafka/secrets:size=1m
+      - /mnt/shared/config:size=1m
+      - /var/lib/kafka/data:size=1m
+    secrets: [kafka-admin.properties]
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   valkey:
     <<: *hardening
     image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
