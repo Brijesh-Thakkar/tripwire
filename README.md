@@ -14,12 +14,15 @@ Not measured yet.
 
 ## Develop
 
-You need [uv](https://docs.astral.sh/uv/) and `make`.
+You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.22.2 or newer, and `make`.
 
 ```bash
-make setup  # install the locked tools
-make check  # lint, types and tests
+make setup  # install the locked Python and Node packages
+make check  # lint, types, tests, web build and smoke test
 ```
+
+- `web/` is the React app and `edge/` is the Cloudflare Worker. No Cloudflare account is needed.
+- After changing `edge/src/headers.ts`, run `npm run headers`.
 
 ## Documentation
 
