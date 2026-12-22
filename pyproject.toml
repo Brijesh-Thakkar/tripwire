@@ -54,3 +54,26 @@ files = [
     "ieee",
     "tests",
 ]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+strict_markers = true
+strict_config = true
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = [
+    "sim",
+    "engine",
+    "api",
+    "consumers",
+    "learning",
+    "experiments",
+    "ieee",
+]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
