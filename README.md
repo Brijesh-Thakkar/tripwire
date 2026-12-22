@@ -27,6 +27,23 @@ make scan-workflows  # zizmor on the GitHub workflows
 make scan-deps       # pip-audit and npm audit on every locked package
 ```
 
+### Local services
+
+Kafka, Valkey and Postgres run in Docker Compose. You need [Docker](https://docs.docker.com/engine/install/) with Compose, and about 2 GB of free memory.
+
+```bash
+make up     # create passwords if missing, start, and wait until healthy
+make itest  # test the logins and rights against the real services
+make down   # stop, and keep the data
+make reset  # stop, and delete the data after you confirm
+```
+
+- No port is published, so tools on your computer cannot connect to `localhost`. Tests run in a container on the same network.
+- Passwords are random and live in `.secrets/`, which git ignores. If you delete that folder, run `make reset` too, because Postgres keeps the old ones.
+- There is one Kafka broker, so losing its disk loses its events. See [0004](docs/decisions/0004-local-services.md).
+
+### Notes
+
 - `web/` is the React app and `edge/` is the Cloudflare Worker. No Cloudflare account is needed.
 - `make tools` supports Linux x64 only.
 - CI also runs Trivy, Semgrep and CodeQL.

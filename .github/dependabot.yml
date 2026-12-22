@@ -29,3 +29,33 @@ updates:
       default-days: 7
     commit-message:
       prefix: ci
+
+  # The image that runs the integration tests.
+  - package-ecosystem: docker
+    directory: /tests/integration
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    ignore:
+      # The Python version is set in pyproject.toml and .python-version. Change them together.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  # compose.yaml
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    ignore:
+      # These match the hosts, see docs/decisions/0004-local-services.md.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      - dependency-name: valkey/valkey
+        update-types: [version-update:semver-major]

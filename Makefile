@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps
+	scan-secrets scan-workflows scan-deps secrets up down reset itest
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -63,6 +63,31 @@ check:
 	$(MAKE) --no-print-directory web-test
 	$(MAKE) --no-print-directory web-build
 	$(MAKE) --no-print-directory web-smoke
+
+# Random passwords for the local Docker stack, in .secrets/. Refuses to replace existing ones.
+secrets:
+	scripts/make-local-secrets.sh
+
+# Starts Kafka, Valkey and Postgres, waits until they are healthy, then creates topics and rules.
+up:
+	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
+	docker compose up --detach --wait --wait-timeout 180 kafka valkey postgres
+	docker compose run --rm kafka-init
+
+# Stops the stack and keeps its data.
+down:
+	docker compose --profile test down
+
+# Deletes the data of this project's stack, and nothing else. Keeps .secrets/.
+reset:
+	@printf 'This deletes the local Kafka and Postgres data. Type "reset" to go on: '; \
+		read -r answer && [ "$$answer" = reset ] || { echo "Nothing deleted."; exit 1; }
+	docker compose --profile test down --volumes
+
+# Tests logins and rights against the real services. Starts them if needed.
+itest:
+	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
+	docker compose --profile test run --build --rm itest
 
 # Scans every commit on every branch. Needs make tools.
 scan-secrets:

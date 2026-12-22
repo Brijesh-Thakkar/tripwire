@@ -1,0 +1,8 @@
+# Topics that scripts/kafka-init.sh creates (STR-2). Dead-letter topics arrive with their consumers.
+# Events are keyed by card. Adding partitions later would move cards and break their order, so
+# decisions and labels start with spare ones. Model control has one, so its events stay in order.
+#
+# name  partitions
+decisions.v1  6
+labels.v1  6
+model-control.v1  1

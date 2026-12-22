@@ -1,0 +1,175 @@
+# The local stack (HOST-8). Start it with `make up`, which creates the passwords first.
+# No ports are published, and the network has no route out. Reach a service from a container.
+name: tripwire
+
+x-hardening: &hardening
+  networks: [internal]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  # One broker, no ZooKeeper (STR-7). It cannot survive losing its disk.
+  kafka:
+    <<: *hardening
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    mem_limit: 1g
+    environment:
+      CLUSTER_ID: dHJpcHdpcmUtbG9jYWwtMQ # any fixed ID, not a secret
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+      KAFKA_OPTS: -Djava.security.auth.login.config=/run/secrets/kafka-jaas.conf
+      LOG_DIR: /tmp/logs
+      EXTRA_ARGS: -name kafkaServer # the default also writes a garbage collection log
+    volumes:
+      - ./config/kafka:/mnt/shared/config:ro
+      - kafka-data:/var/lib/kafka/data
+    tmpfs:
+      - /tmp:size=32m
+      - /opt/kafka/config:size=1m,mode=0700,uid=1000,gid=1000 # the image writes its settings here
+      - /etc/kafka/secrets:size=1m # unused, but the image would add a volume
+    secrets: [kafka-jaas.conf, kafka-admin.properties]
+    healthcheck:
+      # Logs in and asks the broker a question, so an open port alone does not pass.
+      test:
+        - CMD-SHELL
+        - >-
+          KAFKA_OPTS= KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh
+          --bootstrap-server kafka:9092 --command-config /run/secrets/kafka-admin.properties
+          >/dev/null
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+
+  # Runs once and stops. Creates the topics and access rules, and can safely run again.
+  kafka-init:
+    <<: *hardening
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    mem_limit: 256m
+    command: [/usr/local/bin/kafka-init]
+    environment:
+      KAFKA_HEAP_OPTS: -Xmx96m
+      LOG_DIR: /tmp/logs
+    volumes:
+      - ./scripts/kafka-init.sh:/usr/local/bin/kafka-init:ro
+      - ./config/kafka-topics.txt:/etc/tripwire/kafka-topics.txt:ro
+    tmpfs:
+      - /tmp:size=32m
+      # Unused, but the image would add a volume for each.
+      - /etc/kafka/secrets:size=1m
+      - /mnt/shared/config:size=1m
+      - /var/lib/kafka/data:size=1m
+    secrets: [kafka-admin.properties]
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  valkey:
+    <<: *hardening
+    image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+    user: valkey
+    mem_limit: 256m
+    command: [valkey-server, /etc/valkey/valkey.conf]
+    volumes:
+      - ./config/valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+    secrets: [valkey-users.acl, valkey-health.password]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          REDISCLI_AUTH="$$(cat /run/secrets/valkey-health.password)"
+          valkey-cli --user health --no-auth-warning ping | grep -qx PONG
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+
+  postgres:
+    <<: *hardening
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: postgres
+    mem_limit: 512m
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-superuser.password
+      # Every login needs its password, even from inside the container.
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=scram-sha-256
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    tmpfs:
+      - /tmp:size=32m
+      - /run/postgresql:size=1m,mode=0775,uid=70,gid=70
+    secrets:
+      - postgres-superuser.password
+      - postgres-migrator.password
+      - postgres-pipeline.password
+      - postgres-api.password
+    healthcheck:
+      # Over TCP, because the server that runs the first-start scripts listens only on a socket.
+      test: [CMD, pg_isready, --quiet, --host=127.0.0.1, --username=postgres]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
+  # The integration tests: `make itest`.
+  itest:
+    <<: *hardening
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: tests/integration/Dockerfile
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=32m
+    secrets:
+      - kafka-api.properties
+      - kafka-storage.properties
+      - valkey-api.password
+      - valkey-health.password
+      - postgres-migrator.password
+      - postgres-pipeline.password
+      - postgres-api.password
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  kafka-data:
+  postgres-data:
+
+# Created by `make secrets`. Each service gets only the files listed under it.
+secrets:
+  kafka-jaas.conf:
+    file: .secrets/kafka-jaas.conf
+  kafka-admin.properties:
+    file: .secrets/kafka-admin.properties
+  kafka-api.properties:
+    file: .secrets/kafka-api.properties
+  kafka-storage.properties:
+    file: .secrets/kafka-storage.properties
+  valkey-users.acl:
+    file: .secrets/valkey-users.acl
+  valkey-api.password:
+    file: .secrets/valkey-api.password
+  valkey-health.password:
+    file: .secrets/valkey-health.password
+  postgres-superuser.password:
+    file: .secrets/postgres-superuser.password
+  postgres-migrator.password:
+    file: .secrets/postgres-migrator.password
+  postgres-pipeline.password:
+    file: .secrets/postgres-pipeline.password
+  postgres-api.password:
+    file: .secrets/postgres-api.password
