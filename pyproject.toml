@@ -5,7 +5,11 @@ description = "Real-time fraud decision engine on simulated payments"
 readme = "README.md"
 requires-python = "==3.13.*"
 license = "Apache-2.0"
-dependencies = []
+dependencies = [
+    "confluent-kafka>=2.16.2",
+    "psycopg[binary]>=3.3.10",
+    "redis>=8.2.1",
+]
 
 [tool.uv]
 package = false
@@ -17,7 +21,9 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pyyaml>=6.0.5",
     "ruff>=0.17.7",
+    "types-pyyaml>=6.0.12.20261215",
 ]
 security = [
     "pip-audit>=2.10.1",
