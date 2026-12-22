@@ -2,7 +2,7 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "tripwire",
   "main": "src/index.ts",
-  "compatibility_date": "2026-12-23",
+  "compatibility_date": "2026-12-22", // in UTC: a future date is refused
   "assets": {
     "directory": "../web/dist",
     // Unknown paths get index.html, so links into the app work.
