@@ -18,6 +18,10 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
 ]
+security = [
+    "pip-audit>=2.10.1",
+    "zizmor>=1.33.1",
+]
 
 [tool.ruff]
 line-length = 100
