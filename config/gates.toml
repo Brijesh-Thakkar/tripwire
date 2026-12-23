@@ -1,0 +1,10 @@
+# Limits that a result must meet. They were written before the first result, and are never
+# loosened afterwards. If a gate fails, the cause is fixed or the failure is reported.
+
+[giveaway] # SIM-6: the simulated data must not give fraud away
+field_auc_max = 0.80      # one raw field alone, in its stronger direction
+format_auc_max = 0.55     # a model that sees only IDs, milliseconds and rounding
+matches = 5               # genuine payments compared with each fraud, of about the same amount
+bands_per_doubling = 4    # "about the same amount": bands about 19% wide
+sample_seed = 1           # picks the genuine payments and starts the model
+trees = 100
