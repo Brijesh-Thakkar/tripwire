@@ -38,6 +38,7 @@ class Payments:
     device: Ints
     address: Ints
     channel: Ints
+    shipping_differs: Bools
 
     # Facts that the bank is never told.
     second_device: Bools
@@ -94,6 +95,13 @@ class Planner:
         for festival in config.festivals:
             self._busyness[festival.start_day : festival.end_day] *= festival.factor
 
+        # The settings are shares of all payments, but only online ones can ship.
+        shipping = config.shipping
+        self._differs = np.full(config.world.days, shipping.differs_share / config.shipped_share)
+        for festival in config.festivals:
+            in_festival = shipping.festival_differs_share / config.shipped_share
+            self._differs[festival.start_day : festival.end_day] = in_festival
+
     def plan(self, card: Card) -> Payments:
         """Return this card's payments, in no particular order."""
         parts = [self._shopping(card)]
@@ -142,10 +150,10 @@ class Planner:
     ) -> Payments:
         """Add the shop, price, device and address to payments with a time and a category."""
         count = len(times)
+        day = times // DAY
         away = np.zeros(count, dtype=np.bool_)
         city = np.full(count, card.city)
         if card.trip is not None:
-            day = times // DAY
             away = (day >= card.trip.first_day) & (day < card.trip.end_day)
             city[away] = card.trip.city
         online = self._draws(card, source, "online", count) < self._online_share[category]
@@ -168,6 +176,7 @@ class Planner:
             family = online & (self._draws(card, source, "family_device", count) < use)
             device = np.where(family, devices.family(card.household), device)
 
+        elsewhere = self._draws(card, source, "shipping", count) < self._differs[day]
         at_home = address == self._world.addresses.home(card)
         return Payments.of(
             count,
@@ -181,6 +190,7 @@ class Planner:
             device=device,
             address=address,
             channel=self._channels(card, source, online),
+            shipping_differs=online & elsewhere,
             second_device=second & ~family,
             family_device=family,
             new_phone=replaced & ~second & ~family,

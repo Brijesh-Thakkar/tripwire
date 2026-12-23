@@ -132,7 +132,7 @@ def test_ranges_must_rise(low: int, high: int) -> None:
             {"festivals": [{"start_day": day, "days": 3, "factor": 2} for day in (5, 7)]},
             "must not overlap",
         ),
-        ({"shipping": {"festival_differs_share": 0.9}}, "share of online payments"),
+        ({"shipping": {"festival_differs_share": 0.9}}, "share of payments that ship"),
     ],
 )
 def test_impossible_values_are_refused(changes: dict[str, Any], message: str) -> None:

@@ -254,6 +254,11 @@ class SimConfig(Settings):
         kinds = self.categories.values()
         return sum(k.weight * k.online_share for k in kinds) / sum(k.weight for k in kinds)
 
+    @property
+    def shipped_share(self) -> float:
+        """The expected share of all payments that could go to another city."""
+        return self.online_share
+
     @model_validator(mode="after")
     def _categories(self) -> Self:
         _some_weight(tuple(kind.weight for kind in self.categories.values()))
@@ -302,8 +307,8 @@ class SimConfig(Settings):
     @model_validator(mode="after")
     def _shipping(self) -> Self:
         highest = max(self.shipping.differs_share, self.shipping.festival_differs_share)
-        if highest > self.online_share:
-            raise ValueError("differs_share is above the share of online payments")
+        if highest > self.shipped_share:
+            raise ValueError("differs_share is above the share of payments that ship")
         return self
 
 

@@ -147,3 +147,16 @@ def test_the_usual_amount_is_the_middle_of_a_cards_payments(
     usual = np.array([card.usual_paise for card in world.cards])
     ratio = payments.amount_paise / usual[payments.card]
     assert 0.8 < np.median(ratio) < 1.25
+
+
+def in_festival(world: World, payments: Payments) -> np.ndarray[tuple[int], np.dtype[np.bool_]]:
+    days = [d for f in world.config.festivals for d in range(f.start_day, f.end_day)]
+    return np.isin(payments.time_ms // DAY, days)
+
+
+def test_shipping_to_another_city(world: World, payments: Payments) -> None:
+    """The target is worked out from the settings, so a tenth of it is allowed for that."""
+    festive = in_festival(world, payments)
+    for days, target in ((festive, 0.20), (~festive, 0.06)):
+        assert abs(payments.shipping_differs[days].mean() / target - 1) < 0.10
+    assert not payments.shipping_differs[payments.channel == IN_SHOP].any()
