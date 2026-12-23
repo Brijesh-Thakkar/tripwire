@@ -229,3 +229,10 @@ within_hours = 8
 times_usual = 2.0
 sigma = 0.9
 shipping_differs = 0.25
+
+[labels]
+# Share of approved fraud that customers have reported by each day: [day, share]. Straight lines
+# join the points. PRD section 4: steep at first, because an early report means no liability.
+report_curve = [[5, 0.6], [30, 0.9], [120, 1.0]]
+overturned_share = 0.05  # of F6 reports: the shop proves that the customer did buy
+overturned_days = [10, 40] # after the report: the shop needs time to answer

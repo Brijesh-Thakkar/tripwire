@@ -143,6 +143,9 @@ def test_ranges_must_rise(low: int, high: int) -> None:
         ),
         ({"shipping": {"festival_differs_share": 0.9}}, "share of payments that ship"),
         ({"fraud": {"rate": 1.0}}, "less than 1"),
+        ({"labels": {"report_curve": [[5, 0.6], [5, 1.0]]}}, "must rise"),
+        ({"labels": {"report_curve": [[5, 0.6], [6, 0.5]]}}, "must rise"),
+        ({"labels": {"report_curve": [[5, 0.6]]}}, "end at a share of 1"),
         ({"fraud": {"mix": {"F9": 0.1}}}, "a share for each of F1"),
         ({"fraud": {"mix": {"F3": 0}}}, "F4 follows F3"),
         (

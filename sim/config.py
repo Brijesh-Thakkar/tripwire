@@ -304,6 +304,20 @@ class Fraud(Settings):
         return self
 
 
+class Labels(Settings):
+    report_curve: Annotated[tuple[tuple[Positive, Share], ...], Field(min_length=1)]
+    overturned_share: Share
+    overturned_days: PositiveRange
+
+    @model_validator(mode="after")
+    def _curve(self) -> Self:
+        if any(a[0] >= b[0] or a[1] > b[1] for a, b in pairwise(self.report_curve)):
+            raise ValueError("report_curve must rise")
+        if self.report_curve[-1][1] != 1:
+            raise ValueError("report_curve must end at a share of 1")
+        return self
+
+
 class Accept(Settings):
     payments_per_day: PositiveRange
     median_paise: PaiseRange
@@ -337,6 +351,7 @@ class SimConfig(Settings):
     bursts: Bursts
     card_checks: CardChecks
     fraud: Fraud
+    labels: Labels
     accept: Accept
 
     @property
