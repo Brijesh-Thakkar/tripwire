@@ -6,7 +6,7 @@ import pytest
 from sim.clock import DAY
 from sim.people import Card, Group, build_cards, build_groups
 from sim.streams import Streams
-from tests.sim.worlds import small
+from tests.sim.worlds import close, small
 
 CONFIG = small(6_000, 120)
 
@@ -19,11 +19,6 @@ def groups() -> tuple[list[Group], list[Group]]:
 @pytest.fixture(scope="module")
 def cards(groups: tuple[list[Group], list[Group]]) -> tuple[Card, ...]:
     return build_cards(CONFIG, Streams(1), *groups)
-
-
-def close(count: int, total: int, share: float) -> bool:
-    """Within four standard errors, which chance alone breaks about once in 16,000 times."""
-    return abs(count / total - share) <= 4 * math.sqrt(share * (1 - share) / total)
 
 
 def test_nobody_is_in_two_groups(groups: tuple[list[Group], list[Group]]) -> None:

@@ -36,6 +36,9 @@ class Payments:
     address: Ints
     channel: Ints
 
+    # Facts that the bank is never told.
+    second_device: Bools
+
     def __len__(self) -> int:
         return len(self.card)
 
@@ -106,6 +109,9 @@ class Planner:
         category = choose(self._category_weights, self._stream(card, "category").random(count))
         online = self._stream(card, "online").random(count) < self._online_share[category]
         merchant = self._merchants(card, category, online)
+        devices = self._world.devices
+        share = self._config.second_device.use if card.has_second_device else 0.0
+        second = self._uses(card, "second_device", share, online)
         return Payments.of(
             count,
             card=card.number,
@@ -115,10 +121,16 @@ class Planner:
             amount_paise=self._amounts(card, category, merchant),
             category=category,
             merchant=merchant,
-            device=self._world.devices.phone(card),
+            device=np.where(second, devices.second(card), devices.phone(card)),
             address=self._addresses(card, online),
             channel=self._channels(card, online),
+            second_device=second,
         )
+
+    def _uses(self, card: Card, device: str, share: float, online: Bools) -> Bools:
+        """Return the payments made on this device. In shops people always use their phone."""
+        chosen: Bools = online & (self._stream(card, f"{device}_use").random(len(online)) < share)
+        return chosen
 
     def _merchants(self, card: Card, category: Ints, online: Bools) -> Ints:
         """Most payments go to the customer's favourites, the rest to any popular shop."""

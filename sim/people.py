@@ -35,6 +35,7 @@ class Card:
     limit_paise: int
     sessions_per_day: float
     hour_shift_ms: int
+    has_second_device: bool
 
     @property
     def is_new(self) -> bool:
@@ -86,6 +87,11 @@ def mean_sessions_per_day(config: SimConfig) -> float:
     # New cards arrive evenly, so on average they are there for half of the world.
     present = 1 - config.new_cards.share / 2
     return world.payments_per_day / (world.cards * present * busyness)
+
+
+def is_chosen(streams: Streams, number: int, trait: str, share: float) -> bool:
+    """Decide a trait from a stream of its own, so changing one trait moves no other."""
+    return bool(streams.get("card", number, trait).random() < share)
 
 
 def build_card(
@@ -140,6 +146,7 @@ def build_card(
         limit_paise=min(steps * amounts.limit_step_paise, amounts.max_paise),
         sessions_per_day=min(mean_sessions_per_day(config) * unevenness, activity.max_per_day),
         hour_shift_ms=round(activity.hour_shift_hours * HOUR * normal[1]),
+        has_second_device=is_chosen(streams, number, "second_device", config.second_device.share),
     )
 
 
