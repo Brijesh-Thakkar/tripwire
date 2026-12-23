@@ -67,6 +67,11 @@ def test_api_uses_a_transaction(api: Redis) -> None:
         assert pipeline.execute() == [True, 2]
 
 
+def test_api_reads_the_clock_inside_a_script(api: Redis) -> None:
+    # Live windows use the server's time, never the caller's (API-3).
+    assert send(api, "EVAL", "return tonumber(redis.call('TIME')[1]) > 1700000000", "0") == 1
+
+
 def test_refuses_no_login() -> None:
     with connect() as client, pytest.raises(AuthenticationError, match="(?i)authenticat"):
         send(client, "GET", "tw:itest")

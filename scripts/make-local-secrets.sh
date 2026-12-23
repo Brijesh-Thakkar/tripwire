@@ -57,13 +57,14 @@ KafkaServer {
 EOF
 
 # Valkey: the server gets hashes only. Rules apply left to right, so the removals come last.
+# The api login may read the clock, because live windows use the server's time (API-3).
 valkey_api="$(password)"
 valkey_health="$(password)"
 printf '%s' "$valkey_api" >"$work/valkey-api.password"
 printf '%s' "$valkey_health" >"$work/valkey-health.password"
 cat >"$work/valkey-users.acl" <<EOF
 user default off resetpass resetkeys resetchannels -@all
-user api on #$(sha256 "$valkey_api") resetchannels ~tw:* -@all +@read +@write +@scripting +@transaction +ping -@dangerous -@admin
+user api on #$(sha256 "$valkey_api") resetchannels ~tw:* -@all +@read +@write +@scripting +@transaction +ping +time -@dangerous -@admin
 user health on #$(sha256 "$valkey_health") resetkeys resetchannels -@all +ping
 EOF
 
