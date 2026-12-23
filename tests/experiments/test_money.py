@@ -270,7 +270,8 @@ def test_exploration_lets_some_blocks_through_and_saves_the_chance(
     assert np.array_equal(blocks.chance, bank.records.chance[:n][first])
     assert found["later"] == covered.sum() - first.sum()
     days = [
-        (bank.explored[row][0], bank.records.time_ms[row] // DAY) for row in np.flatnonzero(first)
+        (bank.explored[row][0], bank.records.time_ms[row] // DAY)
+        for row in np.flatnonzero(first).tolist()
     ]
     assert len(set(days)) == len(days), "one draw for each card and day"
     # Every bit that a bank could not know is only in the truth.

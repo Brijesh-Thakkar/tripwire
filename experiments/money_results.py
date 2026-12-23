@@ -167,8 +167,8 @@ def exploration_part(tables: Tables) -> list[str]:
         "",
         "**What the estimate covers:** only payments up to that amount, and only until the day's "
         "budget was used up, and only the first would-be block of each card and day. If that one "
-        "is refused, no later one can go through that day, so nobody learns about them. The interval "
-        "resamples cards.",
+        "is refused, no later one can go through that day, so nobody learns about them. The "
+        "interval resamples cards.",
         "",
         "The doubly robust estimate starts from the model's p for all covered blocks, and corrects "
         "it with the weighted outcomes of those that went through. A wrong p does not bias it.",
