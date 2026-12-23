@@ -17,7 +17,6 @@ from experiments.results_dev import LABEL, write_results
 from experiments.train_dev import MODELS, VARIANTS, run_study
 from learning.recipes import Recipe
 from learning.settings import Settings, load_settings
-from sim.config import load_world
 from tests.sim.worlds import small
 
 
@@ -106,8 +105,3 @@ def test_every_table_of_the_page_is_labelled(study: Study) -> None:
     assert not re.search(r"\bnan\b|\{|\}", page)
     verdict = "Real links beat" in page or "do not beat rewired links" in page
     assert verdict
-
-
-def test_the_small_world_has_every_day_of_the_schedule() -> None:
-    config = load_world("small")
-    assert config.world.days == 120 and config.schedule.rules_days == 60

@@ -84,17 +84,8 @@ feature-report:
 # Tunes the rules, trains and compares every model on the six development worlds, and writes
 # docs/results-dev.md and config/chosen.json. Takes about an hour the first time. A stopped run
 # continues, because finished pieces stay in out/train-dev/. Uses only memory above 3 GB free.
-# `make train-dev WORLD=small` rehearses it in a few minutes and writes only to out/rehearsal/.
-WORLD ?= full
 train-dev:
-ifeq ($(WORLD),full)
 	uv run --locked python -u -m experiments.train_dev
-else
-	@mkdir -p out/rehearsal
-	uv run --locked python -u -m experiments.train_dev --world $(WORLD) \
-		--out out/rehearsal/$(WORLD) --results out/rehearsal/results-$(WORLD).md \
-		--chosen out/rehearsal/chosen-$(WORLD).json
-endif
 
 # The owner runs this once. It makes the secret test seeds and prints only their SHA-256 (SIM-7).
 seal-test-seeds:
