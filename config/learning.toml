@@ -18,7 +18,7 @@ rounds = [0, 2]         # of the five trainings, those that a trial is judged on
 
 [logistic]
 sample_rates = [0.02, 0.05, 0.1] # share of genuine payments kept
-penalty = [0.001, 10.0]          # C of scikit-learn, log-uniform: small means more shrinking
+penalty = [0.1, 1000.0]          # alpha of scikit-learn, log-uniform: large means more shrinking
 max_iterations = 500
 
 [trees] # M2 and M3 get the same 30 draws, so that only the features differ
@@ -40,7 +40,7 @@ min_child_weight = 5.0
 rows = 0.8
 columns = 0.6
 l2 = 5.0
-penalty = 0.05 # the same for logistic regression
+penalty = 20.0 # of logistic regression
 min_each = 20  # verdicts of each kind that are needed. Before that, L2 is the delayed model alone
 
 # ML-9: higher values never lower the risk. Only where that is certain. device_reported_card_share
