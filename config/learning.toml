@@ -1,0 +1,60 @@
+# How the models learn. Every choice here was made before the first result, unless it says "chosen".
+# What the development worlds decide is written by `make train-dev` into config/chosen.json.
+
+threads = 2 # for each process, always the same, so that a run can be repeated exactly
+seed = 9    # of the sample, the trials and the models
+
+[labels]
+mature_days = 30        # L1: a payment without a report counts as genuine once it is this old
+[calibration]
+days = 14               # the newest days before each training: later than the fit (ML-2)
+youngest_days = 2       # younger payments have too few reports to say anything
+methods = ["platt", "isotonic", "beta"]
+tail_share = 0.01       # the methods are compared on the riskiest 1%, which the cost rule acts on
+
+[search]
+trials = 30             # for the rules and for each model
+rounds = [0, 2]         # of the five trainings, those that a trial is judged on, to save time
+
+[logistic]
+sample_rates = [0.02, 0.05, 0.1] # share of genuine payments kept
+penalty = [0.001, 10.0]          # C of scikit-learn, log-uniform: small means more shrinking
+max_iterations = 500
+
+[trees] # M2 and M3 get the same 30 draws, so that only the features differ
+sample_rates = [0.02, 0.05, 0.1]
+count = [100, 400]               # ML-8 allows 500 in all: these, and those of the feedback model
+depth = [3, 6]                   # ML-8
+rate = [0.02, 0.2]               # log-uniform
+min_child_weight = [1.0, 30.0]   # log-uniform
+rows = [0.5, 1.0]
+columns = [0.4, 1.0]
+l2 = [0.5, 20.0]                 # log-uniform
+max_bins = 256
+
+[feedback] # L2: the model that learns from analysts. It sees at most 30 payments a day, so it is small
+count = 100
+depth = 3
+rate = 0.05
+min_child_weight = 5.0
+rows = 0.8
+columns = 0.6
+l2 = 5.0
+penalty = 0.05 # the same for logistic regression
+min_each = 20  # verdicts of each kind that are needed. Before that, L2 is the delayed model alone
+
+# ML-9: higher values never lower the risk. Only where that is certain. device_reported_card_share
+# is not here: its direction is not certain, because customers go on using a card they reported.
+[increasing]
+device_cards_1d = "One person's device serves few cards. One more card is never reassuring"
+device_cards_7d = "The same over a week. Families stay low, and hubs are treated as missing"
+device_count_1m = "People need time to pay. More payments within a minute from one device is a script"
+card_declines_1d = "A refusal is a sign of trouble. One more is never good news"
+device_declines_1d = "The same for the device: attackers try again after a refusal"
+merchant_fraud_rate = "Of two merchants, the one with more reported fraud is not the safer one"
+
+[reasons]
+top = 5 # contributions shown to an analyst, the strongest first
+
+[rewire] # ML-5
+seed = 5
