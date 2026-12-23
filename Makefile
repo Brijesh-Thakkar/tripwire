@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps sim-report secrets up down reset itest
+	scan-secrets scan-workflows scan-deps sim-report seal-test-seeds secrets up down reset itest
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -68,6 +68,10 @@ check:
 # Builds one full development world and writes out/sim-report.md. Takes about 1 GB of memory.
 sim-report:
 	uv run --locked python -m sim.report
+
+# The owner runs this once. It makes the secret test seeds and prints only their SHA-256 (SIM-7).
+seal-test-seeds:
+	@uv run --locked python -m experiments.seal_test_seeds
 
 # Random passwords for the local Docker stack, in .secrets/. Refuses to replace existing ones.
 secrets:
