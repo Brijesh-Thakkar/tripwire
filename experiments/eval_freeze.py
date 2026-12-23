@@ -43,6 +43,7 @@ PARTS = {
 CHOSEN = {
     "main": "D3: the cheapest of approve, block and review, with M3",
     "compared_with": ["nothing", "D0", "D1", "D2", "oracle"],
+    "for_information": ["D1R"],
     "late_labels": "LC",
     "exploration": "off, except in one extra run of D3",
 }
