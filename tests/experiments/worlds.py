@@ -1,4 +1,4 @@
-"""One small world for the tests of the models: 400 cards for 120 days, under simple rules."""
+"""One small world for the tests of the models: 400 cards, under simple rules."""
 
 from pathlib import Path
 
@@ -13,8 +13,8 @@ from tests.sim.worlds import small
 REGISTRY = load_registry()
 
 
-def small_config() -> SimConfig:
-    return small(cards=400, days=120, changes={"fraud": {"rate": 0.015}})
+def small_config(days: int = 120) -> SimConfig:
+    return small(cards=400, days=days, changes={"fraud": {"rate": 0.015}})
 
 
 def hand_rules() -> Rules:
@@ -23,11 +23,11 @@ def hand_rules() -> Rules:
     return Rules(book, TunedRules(points=points, hold=35, block=60), REGISTRY)
 
 
-def small_world(folder: Path, seed: int = 1) -> World:
+def small_world(folder: Path, seed: int = 1, days: int = 120) -> World:
     rules = hand_rules()
 
     def decide(found: Observation) -> Action:
         return rules.decide(found.values)
 
-    run_and_save(small_config(), seed, REGISTRY, decide, "approve", folder)
+    run_and_save(small_config(days), seed, REGISTRY, decide, "approve", folder)
     return load_world_run(folder, seed)
