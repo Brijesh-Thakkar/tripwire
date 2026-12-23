@@ -74,6 +74,24 @@ The preview of G3 for M3 with LC on the six development worlds. The method and t
 | ₹5,000 to ₹10,000 | -5.4%, would hold | -15.8%, would hold |
 | ₹10,000 and above | +16.2%, would hold | -16.1%, would hold |
 
+## Exploration: why the first estimate was far off (2026-12-23, development world 1001)
+
+The first full run said 0.563 for a true precision of 0.824. No limit and no exploration rate was changed.
+
+- **Late labels were not the cause.** The code already counted each report for those still to come. If unreported fraud counted as genuine, the estimate would be about 0.10 to 0.12 too low.
+- **A bug.** Each card has one draw a day. So after a refused block, no later one of that card can go through on that day. The code still gave the later ones a chance of their own. In a repeat of that run (966 covered blocks after D3 trained with the new weights), 19.6 of the 472 later blocks should have gone through, and 6 did. Now the estimate covers only the first would-be block of each card and day. The later ones cannot be judged from what went through. Their number and true precision are shown beside the estimate.
+- **Noise.** The draws on the 494 first blocks were repeated 20,000 times without the simulator (`python -m experiments.redraw`). With all labels known, the pooled weighted estimate has no bias: -0.000 over 20 worlds. But about 37 payments go through in a world, and one world varies by 0.18.
+- **The choice:** a doubly robust estimate for gate G4, made before any other world was looked at. It starts from the model's p and corrects it with the weighted outcomes. The plain weighted estimate stays beside it.
+
+With late labels as they are, on these blocks:
+
+| Estimate | Mean error, 20 worlds | Spread, 20 worlds | Repeats within 0.05, 20 worlds |
+| --- | --- | --- | --- |
+| Weighted outcomes only | -0.010 | 0.039 | 79% |
+| Doubly robust | -0.009 | 0.033 | 85% |
+
+So this condition of G4 can still fail by bad luck. That assumes that every test world looks like this one.
+
 ## D3: attempts to improve it
 
 At most two are allowed. None so far.
