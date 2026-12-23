@@ -8,6 +8,9 @@
 .secrets/
 .secrets.tmp.*/
 
+# seeds of the test worlds, secret until the final evaluation (SIM-7)
+.sealed/
+
 # track B data (Kaggle rules): never in git
 data/restricted/
 

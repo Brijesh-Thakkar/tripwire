@@ -1,0 +1,16 @@
+# What each outcome costs. EVERY VALUE HERE IS AN ASSUMPTION, not an industry fact.
+# The defaults come from section 7 of docs/PRD.md, and results must be tested across wide ranges.
+# Money is in whole paise of simulated rupees. Shares go from 0 to 1.
+
+loss_share: 1.0 # assumption, "l": the bank carries the whole loss, as with quickly reported fraud
+claim_paise: 30000 # assumption, "h": 300 rupees of work for one fraud claim
+lost_income_share: 0.02 # assumption, "m": income lost with a refused genuine payment, of its amount
+annoyance_paise: 15000 # assumption, "f": 150 rupees of support calls and lost future use
+review_paise: 6000 # assumption, "r": 60 rupees for one analyst review
+analyst_misses: 0.10 # assumption, "q": share of frauds that the analyst wrongly releases
+analyst_false_alarms: 0.05 # assumption, "w": share of genuine payments that the analyst refuses
+waiting_paise: 2000 # assumption, "d": 20 rupees for making a genuine customer wait
+slot_price_paise: 0 # assumption, "lambda": where the price of a review slot starts. Only policies use it
+
+reviews_per_day: 30 # assumption: slots of the review team
+answer_minutes: 30 # assumption: a held payment is answered within this time, or gets the fallback

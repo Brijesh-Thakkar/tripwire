@@ -216,12 +216,158 @@ class CardChecks(Settings):
     prices_paise: Annotated[tuple[Paise, ...], Field(min_length=1)]
 
 
+FRAUD_TYPES = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8")
+NEW_TYPES = ("F7", "F8")
+
+
+class Spree(Settings):
+    """Some payments with one card in a short time."""
+
+    payments: CountRange
+    within_hours: Positive
+    times_usual: Positive
+    sigma: Weight
+    shipping_differs: Share
+
+
+class CardTesting(Settings):
+    cards: CountRange
+    gap_seconds: PositiveRange
+    second_test_share: Share
+    tiny_share: Share
+    check_share: Share
+    tiny_median_paise: Paise
+    tiny_sigma: Weight
+
+
+class CashOut(Spree):
+    after_hours: PositiveRange
+
+
+class Ring(Settings):
+    devices: CountRange
+    cards: CountRange
+    merchants: CountRange
+    days: CountRange
+    payments: CountRange
+    within_hours: Positive
+    times_usual: Positive
+    shipping_differs: Share
+
+
+class Drain(Settings):
+    days: Count
+    every_days: CountRange
+    start_within_days: Count
+    median_paise: Paise
+    sigma: Weight
+
+
+class Compromised(Spree):
+    cards: CountRange
+    used_within_days: Count
+    after_days: PositiveRange
+
+
+class Fraud(Settings):
+    rate: Annotated[float, Field(ge=0, lt=1)]
+    new_types: bool
+    new_types_from_day: Annotated[int, Field(ge=0)]
+    copy_share: Share
+    mobile_share: Share
+    stopped_share: Annotated[float, Field(ge=0, lt=1)]
+    more_share: Share
+    more_max: Annotated[int, Field(ge=0)]
+    more_minutes: PositiveRange
+    mix: dict[str, Weight]
+    takeover: Spree
+    same_device: Spree
+    testing: CardTesting
+    cash_out: CashOut
+    ring: Ring
+    drain: Drain
+    compromised: Compromised
+
+    @property
+    def shares(self) -> dict[str, float]:
+        """The share of each type in this world. They add up to 1."""
+        kept = {k: v for k, v in self.mix.items() if self.new_types or k not in NEW_TYPES}
+        return {kind: weight / sum(kept.values()) for kind, weight in kept.items()}
+
+    @model_validator(mode="after")
+    def _mix(self) -> Self:
+        if tuple(self.mix) != FRAUD_TYPES:
+            raise ValueError(f"mix needs a share for each of {', '.join(FRAUD_TYPES)}, in order")
+        if sum(weight for kind, weight in self.mix.items() if kind not in NEW_TYPES) <= 0:
+            raise ValueError("at least one type that is not new needs a share above zero")
+        if self.mix["F4"] > 0 and self.mix["F3"] == 0:
+            raise ValueError("F4 follows F3, so it needs F3")
+        return self
+
+
+class FraudsterReactions(Settings):
+    give_up: Share
+    retry_minutes: PositiveRange
+    max_retries: Annotated[int, Field(ge=0)]
+    lower_share: Share
+    other_shop_share: Share
+    lower_to: ShareRange
+    more_times: PositiveRange
+
+    @model_validator(mode="after")
+    def _changes(self) -> Self:
+        if self.lower_share + self.other_shop_share > 1:
+            raise ValueError("lower_share and other_shop_share must not add up to more than 1")
+        return self
+
+
+class CustomerReactions(Settings):
+    retry: Share
+    retry_minutes: Count
+    blocks_to_stop: Count
+    blocks_within_days: Count
+    stop_days: Count
+
+
+class Reactions(Settings):
+    fraudster: FraudsterReactions
+    customer: CustomerReactions
+
+
+class Labels(Settings):
+    report_curve: Annotated[tuple[tuple[Positive, Share], ...], Field(min_length=1)]
+    overturned_share: Share
+    overturned_days: PositiveRange
+
+    @model_validator(mode="after")
+    def _curve(self) -> Self:
+        if any(a[0] >= b[0] or a[1] > b[1] for a, b in pairwise(self.report_curve)):
+            raise ValueError("report_curve must rise")
+        if self.report_curve[-1][1] != 1:
+            raise ValueError("report_curve must end at a share of 1")
+        return self
+
+
+class Schedule(Settings):
+    rules_days: Count
+    retrain_every_days: Count
+
+
+class TestWorlds(Settings):
+    __test__ = False  # not a pytest class
+
+    vary: Annotated[float, Field(ge=0, lt=1)]
+
+
 class Accept(Settings):
     payments_per_day: PositiveRange
     median_paise: PaiseRange
     small_paise: Paise
     small_share: ShareRange
     relative_miss: Share
+    fraud_rate: ShareRange
+    loop_seconds: Count
+    loop_megabytes: Count
 
 
 class SimConfig(Settings):
@@ -247,6 +393,11 @@ class SimConfig(Settings):
     subscriptions: Subscriptions
     bursts: Bursts
     card_checks: CardChecks
+    fraud: Fraud
+    labels: Labels
+    reactions: Reactions
+    test_worlds: TestWorlds
+    schedule: Schedule
     accept: Accept
 
     @property
@@ -324,6 +475,12 @@ class SimConfig(Settings):
     def _volume(self) -> Self:
         if self.subscriptions_per_day >= self.world.payments_per_day:
             raise ValueError("subscriptions alone exceed payments_per_day")
+        return self
+
+    @model_validator(mode="after")
+    def _new_types(self) -> Self:
+        if self.fraud.new_types and self.fraud.new_types_from_day >= self.world.days:
+            raise ValueError("new_types_from_day must lie inside the world")
         return self
 
     @model_validator(mode="after")

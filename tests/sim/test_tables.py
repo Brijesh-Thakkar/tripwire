@@ -7,6 +7,7 @@ import pytest
 from sim.config import load_world
 from sim.ids import ALPHABET, ID_LENGTH
 from sim.payments import Payments, plan_payments
+from sim.records import PublicPayment
 from sim.tables import HIDDEN_FACTS, fingerprint, hidden_table, payment_ids, public_table
 from sim.world import World, build_world
 
@@ -75,6 +76,7 @@ def test_public_has_exactly_the_listed_fields(public: pl.DataFrame) -> None:
     for name, kind in PUBLIC.items():
         assert public.schema[name] == kind
     assert public.null_count().row(0) == (0,) * len(PUBLIC)
+    assert PublicPayment._fields == tuple(PUBLIC)
 
 
 def test_no_hidden_fact_is_public(public: pl.DataFrame, hidden: pl.DataFrame) -> None:

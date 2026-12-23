@@ -8,7 +8,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from sim.clock import DAY, HOUR, MINUTE
 from sim.people import Card
-from sim.prices import to_price
+from sim.prices import Pricer
 from sim.shops import ONLINE, Bools, Floats, Ints, choose
 from sim.world import World
 
@@ -76,6 +76,20 @@ class Payments:
 COLUMNS = {f.name: np.bool_ if f.type is Bools else np.int64 for f in fields(Payments)}
 
 
+def favourite_draws(world: World, card: Card) -> Floats:
+    """Return the draws that lead to this customer's usual shops: by category, online and slot."""
+    shape = (len(world.config.categories), 2, world.config.shops.favourites)
+    return world.streams.get("card", card.number, "favourites").random(shape)
+
+
+def phone(world: World, card: Card, times: Ints) -> tuple[Ints, Bools]:
+    """Return the phone in use at each time, and whether it is the new one."""
+    end = world.config.world.days * DAY
+    replaced = times >= (end if card.new_phone_ms is None else card.new_phone_ms)
+    devices = world.devices
+    return np.where(replaced, devices.new_phone(card), devices.phone(card)), replaced
+
+
 class Planner:
     """Plans one card at a time, from that card's own streams and settings that nobody changes."""
 
@@ -89,8 +103,7 @@ class Planner:
         self._median = np.array([kind.median_paise for kind in kinds], dtype=np.float64)
         self._sigma = np.array([kind.sigma for kind in kinds])
         self._online_share = np.array([kind.online_share for kind in kinds])
-        rounding = np.array([kind.rounding for kind in kinds])
-        self._rounding = np.cumsum(rounding, axis=1) / rounding.sum(axis=1, keepdims=True)
+        self._pricer = Pricer(config)
         self._hours = np.array(config.activity.hour_weights)
 
         weekdays = np.array(config.activity.weekday_weights)
@@ -177,7 +190,7 @@ class Planner:
             channel = APP if rng.random() < self._config.shops.app_share else WEB
             delay = rng.integers(0, plans.delay_minutes * MINUTE, len(days))
             times = days * DAY + moment + delay
-            device, replaced = self._phone(card, times)
+            device, replaced = phone(self._world, card, times)
             payments = Payments.of(
                 len(days),
                 card=card.number,
@@ -197,12 +210,6 @@ class Planner:
             )
             found.append(payments)
         return found
-
-    def _phone(self, card: Card, times: Ints) -> tuple[Ints, Bools]:
-        """Return the phone in use at each time, and whether it is the new one."""
-        replaced = times >= (self._end if card.new_phone_ms is None else card.new_phone_ms)
-        devices = self._world.devices
-        return np.where(replaced, devices.new_phone(card), devices.phone(card)), replaced
 
     def _complete(
         self,
@@ -237,7 +244,7 @@ class Planner:
         address = self._addresses(card, source, online, city, away, session)
 
         devices = self._world.devices
-        device, replaced = self._phone(card, times)
+        device, replaced = phone(self._world, card, times)
         # In shops people always use their phone.
         second = family = np.zeros(count, dtype=np.bool_)
         if card.has_second_device:
@@ -289,8 +296,7 @@ class Planner:
     ) -> Ints:
         """Most payments go to the customer's favourites. The rest, or `anywhere`, to any shop."""
         shops = self._config.shops
-        shape = (len(self._median), 2, shops.favourites)
-        favourites = self._stream(card, "favourites").random(shape)
+        favourites = favourite_draws(self._world, card)
         count = len(category)
         slot = self._draws(card, source, "favourite", count) * shops.favourites
         favourite = favourites[category, online.astype(np.int64), slot.astype(np.int64)]
@@ -312,15 +318,10 @@ class Planner:
         return wanted
 
     def _prices(self, card: Card, source: int, category: Ints, wanted: Floats) -> Ints:
-        amounts = self._config.amounts
         count = len(category)
-        low, high = amounts.over_limit
-        # Not the limit itself: a pile of payments at exactly the limit would look odd.
-        share = low + (high - low) * self._draws(card, source, "over limit", count)
-        wanted = np.where(wanted > card.limit_paise, card.limit_paise * share, wanted)
-        uniform = self._draws(card, source, "rounding", count)[:, np.newaxis]
-        style = (uniform >= self._rounding[category]).sum(axis=1)
-        return to_price(wanted, np.minimum(style, 2), amounts, card.limit_paise)
+        over = self._draws(card, source, "over limit", count)
+        rounding = self._draws(card, source, "rounding", count)
+        return self._pricer.prices(wanted, category, card.limit_paise, over, rounding)
 
     def _addresses(
         self,
