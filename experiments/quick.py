@@ -38,6 +38,10 @@ class QuickModel:
 
     def __init__(self, model: Model) -> None:
         self._model = model
+        # A second thread does not make one row faster, and costs twice the processor time.
+        self._boosters = [part.booster.copy() for part in model.parts]
+        for booster in self._boosters:
+            booster.set_param({"nthread": 1})
         self._row = np.empty((1, len(model.features)), dtype=np.float32)
         self._limited = [model.features.index(name) for name in model.inputs.increasing]
         interface = self._row.__array_interface__ | {"data": (self._row.ctypes.data, True)}
@@ -56,7 +60,7 @@ class QuickModel:
                 row[0, place] = np.nan
         for number, part in enumerate(self._model.parts):
             code = LIBRARY.XGBoosterPredictFromDense(
-                part.booster.handle,
+                self._boosters[number].handle,
                 self._interface,
                 CONFIG,
                 None,
