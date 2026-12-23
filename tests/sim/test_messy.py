@@ -40,3 +40,23 @@ def test_only_family_devices_are_shared(payments: Payments) -> None:
     own = ~payments.family_device
     pairs = np.unique(np.stack([payments.device, payments.card])[:, own], axis=1)
     assert np.unique(pairs[0]).size == pairs.shape[1]
+
+
+def test_new_phones(world: World, payments: Payments) -> None:
+    moments = {c.number: c.new_phone_ms for c in world.cards if c.new_phone_ms is not None}
+    assert close(len(moments), len(world.cards), 0.10)
+    for card, moment in moments.items():
+        assert moment >= world.cards[card].opened_ms
+        mine = payments.where(payments.card == card)
+        old, new = (
+            world.devices.phone(world.cards[card]),
+            world.devices.new_phone(world.cards[card]),
+        )
+        assert (mine.time_ms[mine.device == old] < moment).all()
+        assert (mine.time_ms[mine.device == new] >= moment).all()
+        assert ((mine.device == new) == mine.new_phone).all()
+    assert set(payments.card[payments.new_phone].tolist()) <= set(moments)
+    # Changing phone at an even moment leaves about half of these cards' phone payments after it.
+    changed = np.isin(payments.card, list(moments))
+    on_phone = changed & ~payments.second_device & ~payments.family_device
+    assert 0.35 < payments.new_phone[on_phone].mean() < 0.65

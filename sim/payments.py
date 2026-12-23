@@ -39,6 +39,7 @@ class Payments:
     # Facts that the bank is never told.
     second_device: Bools
     family_device: Bools
+    new_phone: Bools
 
     def __len__(self) -> int:
         return len(self.card)
@@ -113,7 +114,9 @@ class Planner:
         devices = self._world.devices
         share = self._config.second_device.use if card.has_second_device else 0.0
         second = self._uses(card, "second_device", share, online)
-        device = np.where(second, devices.second(card), devices.phone(card))
+        replaced = times >= (self._end if card.new_phone_ms is None else card.new_phone_ms)
+        phone = np.where(replaced, devices.new_phone(card), devices.phone(card))
+        device = np.where(second, devices.second(card), phone)
         family = np.zeros(count, dtype=np.bool_)
         if card.household is not None:
             family = self._uses(card, "family_device", self._config.households.use, online)
@@ -132,6 +135,7 @@ class Planner:
             channel=self._channels(card, online),
             second_device=second & ~family,
             family_device=family,
+            new_phone=replaced & ~second & ~family,
         )
 
     def _uses(self, card: Card, device: str, share: float, online: Bools) -> Bools:
