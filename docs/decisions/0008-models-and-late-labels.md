@@ -43,6 +43,9 @@ Status: accepted, 2026-12-23. The numbers are in [results-dev.md](../results-dev
 
 ## Consequences
 
+- On the development worlds L0 ranks better than L1 and L2, and M3 misses the limits of G3 for predicted loss. Nothing was changed after seeing this. Changing the method is a new decision, and must be made on development worlds before the test worlds are opened.
+- `device_reported_card_share` points slightly the wrong way, because customers go on using a card after they reported it. Most genuine payments with a value above 0 come from such a card. Without those cards the feature points the right way, but weakly. The simulator stays as it is.
+
 - **Selection:** models learn from what D0 approved, and are judged on everything. Payments like those that D0 blocks are rare in their training data. Exploration (section 8 of the PRD) is the answer, and comes in M5.
 - The settings were chosen on the same worlds that the development results report, so these results are optimistic.
 - The rewired links keep each card's number of devices, addresses and merchants. So the test judges only who shares with whom, not these counts.
