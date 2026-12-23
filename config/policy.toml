@@ -17,3 +17,10 @@ step = 0.7            # each further refusal within a day doubles the odds of fr
 lowest = 0.001
 highest = 0.999
 count = 400           # evenly spaced in log-odds
+
+[exploration] # EXP-1 and EXP-2, see engine/decisions/explore.py
+most = 0.20           # chance of letting a would-be block through, near the boundary
+least = 0.01          # and for near-certain fraud
+certain = 0.95        # which begins at this p
+highest_amount_paise = 500_000 # 5,000 rupees
+budget_share = 0.03   # of a day's expected fraud loss. Then exploration stops until midnight

@@ -56,7 +56,9 @@ class PolicyConfig(Strict):
 
 
 def load_policy_config(path: Path = POLICY) -> PolicyConfig:
-    return PolicyConfig.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
+    settings = tomllib.loads(path.read_text(encoding="utf-8"))
+    del settings["exploration"]  # engine/decisions/explore.py reads that part
+    return PolicyConfig.model_validate(settings)
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,12 @@ class Past:
     def false_alarms(self, touched: NDArray[np.bool_]) -> float:
         genuine = 1 - self.fraud
         return float(genuine[touched].sum() / genuine.sum())
+
+
+def daily_fraud_loss(past: Past, economics: Economics) -> int:
+    """Return the fraud loss that one day would bring if everything were approved, in paise."""
+    loss, _ = stakes(past.amount_paise, economics)
+    return max(round(float((past.fraud * loss).sum()) / past.days), 0)
 
 
 def raise_all(p: Floats, refused: Ints, caution: Caution) -> Floats:
