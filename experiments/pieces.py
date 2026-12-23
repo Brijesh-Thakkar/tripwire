@@ -16,10 +16,10 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-WORLD_MEGABYTES = 3_300  # one whole world: about 15% above the most that was seen so far
+WORLD_MEGABYTES = 2_700  # one world: 15% above a measured peak of 2,321 with one policy
 SPARE_MEGABYTES = 3_000  # for everything else on this computer
 SPARE_CORES = 2
-PATIENCE_SECONDS = 600
+PATIENCE_SECONDS = 3_600  # other programs come and go
 
 
 def key_of(*parts: object, files: Iterable[Path] = ()) -> str:
@@ -93,7 +93,7 @@ class Pieces:
         context = get_context("spawn")
         running: dict[str, tuple[Job, float]] = {}
         processes: dict[str, BaseProcess] = {}
-        idle_since = begin
+        idle_since, told = begin, False
         while waiting or processes:
             for name, process in list(processes.items()):
                 if process.is_alive():
@@ -123,7 +123,10 @@ class Pieces:
                     running[job.name] = job, time.monotonic()
                     continue
             if processes:
-                idle_since = time.monotonic()
+                idle_since, told = time.monotonic(), False
+            elif not told and time.monotonic() - idle_since > 5:
+                needed, told = waiting[0].megabytes + SPARE_MEGABYTES, True
+                self._note(f"  waiting until {needed:,} MB are free, now {available_megabytes():,}")
             elif time.monotonic() - idle_since > PATIENCE_SECONDS:
                 raise MemoryError(
                     f"{waiting[0].name} needs {waiting[0].megabytes} MB besides the "
