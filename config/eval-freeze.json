@@ -1,0 +1,25 @@
+{
+  "frozen_on": "2026-12-24",
+  "chosen": {
+    "main": "D3: the cheapest of approve, block and review, with M3",
+    "compared_with": [
+      "nothing",
+      "D0",
+      "D1",
+      "D2",
+      "oracle"
+    ],
+    "for_information": [
+      "D1R"
+    ],
+    "late_labels": "LC",
+    "exploration": "off, except in one extra run of D3"
+  },
+  "parts": {
+    "engine": "e1fde3d0497b85142513152a8bab21181973609bc119b47a6847a1205c10ca02",
+    "learning": "3c81dbce6761bf450c54f69fa9a70b72770484f99127a25eb46108ff55628956",
+    "experiments": "47704e2f23961561d06fc3ebbcf22920badfc7e7f98db22275e04b548a5a60aa",
+    "settings": "d7221cdc1021f677fc579c69c423b68624514eaf0d6fdb4b4a18cbf68b128b36",
+    "packages": "823b1ff1453dfa7378858791d0ea2c3fe5983cee8154b1e2ba0badc919b9d84f"
+  }
+}
