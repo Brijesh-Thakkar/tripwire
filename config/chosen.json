@@ -16,7 +16,10 @@
       "night": 5,
       "risky_merchant": 10,
       "other_city": 5,
-      "paid_in_a_shop": -20
+      "paid_in_a_shop": -20,
+      "card_refused": 0,
+      "device_refused": 0,
+      "address_refused": 0
     },
     "hold": 35,
     "block": 70

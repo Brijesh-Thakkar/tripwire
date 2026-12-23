@@ -6,6 +6,8 @@
 # when:   every condition must hold. A missing value (no history, no answer) never fits.
 # points: the hand-written start, which is also the first trial.
 # range:  what the search may try, in steps of point_step.
+# after_refusals: the rule looks at earlier refusals. Nothing is ever refused in the do-nothing run,
+#         so these three are tuned afterwards, on the run in which the other rules decide.
 
 point_step: 5
 last_resort: approve # a held payment that nobody reviewed: it was not bad enough to block
@@ -75,3 +77,18 @@ rules:
     when: [{feature: channel, is: shop}]
     points: -20
     range: [-60, 0]
+  - name: card_refused
+    after_refusals: true
+    when: [{feature: card_declines_1d, at_least: 1}]
+    points: 0
+    range: [0, 60]
+  - name: device_refused
+    after_refusals: true
+    when: [{feature: device_declines_1d, at_least: 2}]
+    points: 0
+    range: [0, 60]
+  - name: address_refused
+    after_refusals: true
+    when: [{feature: address_declines_1d, at_least: 2}, {feature: address_is_hub, at_most: 0}]
+    points: 0
+    range: [0, 60]
