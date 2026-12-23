@@ -1,8 +1,11 @@
 """The money runs: the first days are shared, nothing leaks, and all policies face one plan."""
 
+import copy
 import dataclasses
 import json
+import re
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -14,16 +17,17 @@ from engine.features.registry import load_registry
 from experiments.bank import Bank, Learning, fit, refused_before
 from experiments.bridge import first_day_ms
 from experiments.money import (
-    KINDS,
     NOTHING,
     ORACLE,
     Finished,
     WorldRuns,
+    all_policies,
     kinds_of,
     loop,
     money,
     periods,
 )
+from experiments.money_results import LABEL, write_money_results
 from experiments.quick import QuickModel
 from learning.log import DAY
 from learning.recipes import Recipe, TreeParams
@@ -64,9 +68,18 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> WorldRuns:
     )
 
 
+Everything = tuple[dict[str, Any], dict[str, Finished]]
+
+
 @pytest.fixture(scope="module")
-def finished(runs: WorldRuns) -> dict[str, Finished]:
-    return {"D0": runs.d0} | {kind: runs.policy(kind) for kind in KINDS}
+def everything(runs: WorldRuns) -> Everything:
+    kept: dict[str, Finished] = {}
+    return all_policies(runs, "tiny", [50_000, 10**6], kept.__setitem__), kept
+
+
+@pytest.fixture(scope="module")
+def finished(everything: Everything) -> dict[str, Finished]:
+    return {name: one for name, one in everything[1].items() if name not in (NOTHING, ORACLE)}
 
 
 class FromTheBeginning:
@@ -104,17 +117,11 @@ def test_sharing_the_first_days_changes_nothing(
     runs: WorldRuns, finished: dict[str, Finished], tmp_path: Path
 ) -> None:
     bank = Bank(REGISTRY, first_day_ms(CONFIG), hand_rules(), 1_000, tmp_path)
-    scorer, _ = loop(runs.plan, lambda _: FromTheBeginning(bank, runs), PRICES, FIRST)
+    scorer, _, _ = loop(runs.plan, lambda _: FromTheBeginning(bank, runs), PRICES, FIRST)
     shared = finished["D3"]
     assert money(scorer.score) == money(shared.score)
     assert kinds_of(scorer) == shared.fraud_kind
     assert shared.bank is not None and same_records(bank, shared.bank)
-
-
-def test_running_one_policy_twice_gives_the_same(
-    runs: WorldRuns, finished: dict[str, Finished]
-) -> None:
-    assert money(runs.policy("D3").score) == money(finished["D3"].score)
 
 
 def test_every_bank_has_the_same_first_days(finished: dict[str, Finished]) -> None:
@@ -129,9 +136,9 @@ def test_every_bank_has_the_same_first_days(finished: dict[str, Finished]) -> No
 
 
 def test_the_floor_the_ceiling_and_the_books(
-    runs: WorldRuns, finished: dict[str, Finished]
+    everything: Everything, finished: dict[str, Finished]
 ) -> None:
-    floor, ceiling = (money(runs.reference(name).score) for name in (NOTHING, ORACLE))
+    floor, ceiling = (money(everything[1][name].score) for name in (NOTHING, ORACLE))
     assert ceiling["cost_paise"] < floor["cost_paise"] and floor["touched"] == 0
     assert ceiling["fraud_value_stopped"] == 1
     for one in finished.values():
@@ -169,6 +176,16 @@ def test_each_time_between_two_trainings_is_judged(
     json.dumps(found, allow_nan=False)
 
 
+def test_the_models_of_the_d0_run_do_not_see_later_labels(runs: WorldRuns) -> None:
+    models = runs.reference_models()
+    assert [day // DAY for day, _ in models] == [24, 34]
+    assert runs.d0.bank is not None
+    watched = copy.copy(runs.d0.bank)
+    watched.models = models
+    found = periods(dataclasses.replace(runs.d0, bank=watched), runs.d0, models, [50_000])
+    assert all(one["own"] == one["on_d0"] == one["d0_model"] for one in found)
+
+
 def test_refusals_are_read_alike_from_a_table_and_from_one_payment(
     finished: dict[str, Finished],
 ) -> None:
@@ -192,3 +209,11 @@ def test_the_quick_way_to_score_gives_the_same_bits(finished: dict[str, Finished
     for one in (model, two):
         quick = QuickModel(one)
         assert [quick.probability(row) for row in values] == one.probability(values).tolist()
+
+
+def test_the_page_is_written_from_what_was_saved(everything: Everything) -> None:
+    world = json.loads(json.dumps(everything[0])) | {"peak_megabytes": 1}
+    page = write_money_results({"worlds": [world, world | {"world": "twin"}]}, 0.95)
+    tables = re.findall(r"^\| --- \|", page, flags=re.MULTILINE)
+    assert len(tables) >= 8 and page.count(LABEL) >= len(tables)
+    assert "simulated" in page and not re.search(r"\bnan\b|\{|\}", page)

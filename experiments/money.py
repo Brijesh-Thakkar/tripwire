@@ -26,6 +26,7 @@ from experiments.measure import Scored, average_precision, losses_by_band
 from sim.clock import DAY
 from sim.config import SimConfig
 from sim.economics import Economics
+from sim.labels import Label
 from sim.loop import Plan, plan_world, run_world
 from sim.policy import Action, KnownLabels, Policy
 from sim.records import PublicPayment
@@ -97,10 +98,11 @@ class FirstRun:
 
 def loop(
     plan: Plan, make: Callable[[Scorer], Policy], economics: Economics, from_day: int
-) -> tuple[Scorer, float]:
+) -> tuple[Scorer, float, tuple[Label, ...]]:
+    """Run one policy. The labels are those of the whole run, each with the time it arrived."""
     begin, scorer = time.monotonic(), Scorer(economics, from_day)
-    run_world(plan, make(scorer), economics, scorer)
-    return scorer, time.monotonic() - begin
+    run = run_world(plan, make(scorer), economics, scorer)
+    return scorer, time.monotonic() - begin, run.labels.known_at(2**62)
 
 
 def kinds_of(scorer: Scorer) -> dict[str, str]:
@@ -120,6 +122,7 @@ class WorldRuns:
         economics: Economics,
         folder: Path,
     ) -> None:
+        begin = time.monotonic()
         self.plan = plan_world(build_world(config, seed))
         self.config, self.registry, self.how, self.economics = config, registry, how, economics
         self.first_day = config.schedule.rules_days
@@ -127,7 +130,8 @@ class WorldRuns:
         rows = int(self.plan.public.height * SPARE_ROWS) + 1_000
         start = first_day_ms(config)
         run = FirstRun(Bank(registry, start, rules, rows, folder), self.first_ms)
-        scorer, seconds = loop(self.plan, lambda _: run, economics, self.first_day)
+        scorer, seconds, labels = loop(self.plan, lambda _: run, economics, self.first_day)
+        self._labels = labels
         if run.then is None:
             raise ValueError("the world is too short")
         self.d0 = Finished(scorer.score, run.bank, kinds_of(scorer), seconds)
@@ -136,6 +140,19 @@ class WorldRuns:
         log = run.then.records.log(registry.names, run.known())
         self.model = fit(log, self.first_ms, how, registry)
         self._past = past_of(log, self.model, self.first_ms, how, registry)
+        self.seconds = time.monotonic() - begin
+
+    def reference_models(self) -> list[tuple[int, Model]]:
+        """Return the models of a bank that goes on with the rules, one for each training."""
+        bank, days = self.d0.bank, self.config.world.days
+        assert bank is not None  # noqa: S101 - D0 always has one
+        models = [(self.first_ms, self.model)]
+        every = self.config.schedule.retrain_every_days
+        for day in range(self.first_day + every, days, every):
+            known = [one for one in self._labels if one.label_known_at <= day * DAY]
+            log = bank.records.log(self.registry.names, known)
+            models.append((day * DAY, fit(log, day * DAY, self.how, self.registry)))
+        return models
 
     def settings(self, kind: Kind) -> PolicySettings:
         """Set this policy with data from before the scoring period only (DEC-1)."""
@@ -152,7 +169,7 @@ class WorldRuns:
             banks.append(bank)
             return bank
 
-        scorer, seconds = loop(
+        scorer, seconds, _ = loop(
             self.plan,
             lambda _: Playback(self._actions, self.first_ms, later),
             self.economics,
@@ -167,7 +184,7 @@ class WorldRuns:
             later = scorer.oracle if name == ORACLE else ApproveEverything()
             return Playback(self._actions, self.first_ms, lambda: later)
 
-        scorer, seconds = loop(self.plan, make, self.economics, self.first_day)
+        scorer, seconds, _ = loop(self.plan, make, self.economics, self.first_day)
         return Finished(scorer.score, None, {}, seconds)
 
 
@@ -244,3 +261,34 @@ def periods(
             }
         )
     return found
+
+
+def all_policies(
+    runs: WorldRuns,
+    name: str,
+    edges: Sequence[int],
+    watch: Callable[[str, Finished], None] = lambda name, one: None,
+) -> dict[str, Any]:
+    """Run every policy of one world and return what the tables need.
+
+    Only one policy is in memory at a time, besides D0. `watch` may look at each before it goes.
+    """
+    begin = time.monotonic()
+    policies: dict[str, Any] = {"D0": money(runs.d0.score)}
+    watched: dict[str, Any] = {}
+    seconds = {"D0": runs.d0.seconds}
+    reference = runs.reference_models()
+    watch("D0", runs.d0)
+    for kind in KINDS:
+        settings = runs.settings(kind)
+        done = runs.policy(kind, settings)
+        policies[kind] = money(done.score) | {"settings": settings.model_dump(mode="json")}
+        watched[kind] = periods(done, runs.d0, reference, edges)
+        seconds[kind] = done.seconds
+        watch(kind, done)
+    for other in (NOTHING, ORACLE):
+        done = runs.reference(other)
+        policies[other], seconds[other] = money(done.score), done.seconds
+        watch(other, done)
+    seconds["all"] = time.monotonic() - begin + runs.seconds
+    return {"world": name, "policies": policies, "periods": watched, "seconds": seconds}
