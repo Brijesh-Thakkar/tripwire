@@ -35,7 +35,7 @@ from sim.records import PublicPayment
 from sim.scorer import ApproveEverything, Score, Scorer
 from sim.world import build_world
 
-KINDS: tuple[Kind, ...] = ("D1", "D2", "D3")
+KINDS: tuple[Kind, ...] = ("D1", "D1R", "D2", "D3")  # D1R is for information only
 NOTHING, ORACLE = "nothing", "oracle"
 SPARE_ROWS = 1.03  # retries and fraud come on top of the planned payments
 

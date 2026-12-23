@@ -3,8 +3,9 @@
     D1  one cut-off for every amount
     D2  the cheaper of approve and block
     D3  the cheapest of approve, block and review, while a review slot is left
+    D1R D1 with a review band below its cut-off. Only to see where the lead of D3 comes from
 
-All three get the same p, which refusals may have raised (SEC-4), and hard rules come first. A
+All of them get the same p, which refusals may have raised (SEC-4), and hard rules come first. A
 decision keeps everything it depended on, so `replay` can work it out again, to the last digit.
 """
 
@@ -23,7 +24,7 @@ from engine.strict import Strict
 
 Action = Literal["approve", "block", "review"]
 Final = Literal["approve", "block"]
-Kind = Literal["D1", "D2", "D3"]
+Kind = Literal["D1", "D1R", "D2", "D3"]
 
 
 class PolicySettings(Strict):
@@ -31,13 +32,16 @@ class PolicySettings(Strict):
     economics: Economics
     caution: Caution
     cut_off: Annotated[float | None, Field(gt=0)] = None  # D1. Above 1 it never blocks
+    hold_from: Annotated[float | None, Field(gt=0)] = None  # D1R: reviews from here to the cut-off
     touch_price_paise: Annotated[int, Field(ge=0)] = 0  # D2 and D3
     slot_price: SlotPrice | None = None  # D3
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
-        if (self.cut_off is not None) != (self.kind == "D1"):
-            raise ValueError("D1 needs a cut-off, and no other policy has one")
+        if (self.cut_off is not None) != (self.kind in ("D1", "D1R")):
+            raise ValueError("D1 and D1R need a cut-off, and no other policy has one")
+        if (self.hold_from is not None) != (self.kind == "D1R"):
+            raise ValueError("D1R needs a review band, and no other policy has one")
         if (self.slot_price is not None) != (self.kind == "D3"):
             raise ValueError("D3 needs a price for its slots, and no other policy has one")
         return self
@@ -74,6 +78,9 @@ def choose(
     action: Action = final
     if price is not None and costs.review < min(costs.approve, costs.block):
         action = "review"
+    if settings.hold_from is not None and final == "approve" and p >= settings.hold_from:
+        # The team works through its slots in the order in which payments come.
+        action = "review" if taken < settings.economics.reviews_per_day else final
     return Choice(action, final, costs, price)
 
 

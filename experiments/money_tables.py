@@ -16,6 +16,7 @@ NAMES = {
     "nothing": "Do nothing",
     "D0": "D0 tuned rules",
     "D1": "D1 one cut-off",
+    "D1R": "D1R cut-off with reviews",
     "D2": "D2 approve or block",
     "D3": "D3 with reviews",
     "oracle": "Knows the truth",

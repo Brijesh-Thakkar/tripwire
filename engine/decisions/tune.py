@@ -1,6 +1,7 @@
 """Sets what a policy needs from a bank's own past, before the days that are scored (DEC-1).
 
     D1  the cut-off with the lowest cost
+    D1R the cut-off and the start of a review band with the lowest cost, for the slots there are
     D2  the price of touching a genuine customer
     D3  that price, and the base price of a review slot
 
@@ -119,6 +120,39 @@ def best_cut_off(past: Past, economics: Economics, config: PolicyConfig) -> floa
     return best
 
 
+def best_band(past: Past, economics: Economics, config: PolicyConfig) -> tuple[float, float]:
+    """Return where reviews and where blocks begin, tried in every pair of the cut-offs of D1.
+
+    It keeps to the limits of D3: few enough genuine payments touched, and no more reviews than
+    there are slots.
+    """
+    loss, refusal = stakes(past.amount_paise, economics)
+    fraud, genuine = past.fraud, 1 - past.fraud
+    q, w = economics.analyst_misses, economics.analyst_false_alarms
+    approve, block = fraud * loss, genuine * refusal
+    review = economics.review_paise + q * approve + w * block + genuine * economics.waiting_paise
+    choice = config.cut_offs
+    low, high = (np.log(p / (1 - p)) for p in (choice.lowest, choice.highest))
+    cut_offs = np.append(1 / (1 + np.exp(-np.linspace(low, high, choice.count))), NEVER)
+    # The payments below each cut-off, so that a band is the difference of two sums.
+    order = np.argsort(past.p, kind="stable")
+    places = np.searchsorted(past.p[order], cut_offs, side="left")
+
+    def below(values: Floats) -> Floats:
+        sums: Floats = np.concatenate([[0.0], np.cumsum(values[order])])[places]
+        return sums
+
+    a, b, r, g = (below(values) for values in (approve, block, review, genuine))
+    hold, stop = np.triu_indices(len(cut_offs))  # the band is empty where both are equal
+    cost = a[hold] + (r[stop] - r[hold]) + (block.sum() - b[stop])
+    held = places[stop] - places[hold]
+    fine = (genuine.sum() - g[hold]) / genuine.sum() <= config.false_alarms
+    fine &= held <= economics.reviews_per_day * past.days
+    cost = np.where(fine, cost, np.inf)
+    best = int(np.argmin(cost))
+    return float(cut_offs[hold[best]]), float(cut_offs[stop[best]])
+
+
 def _touch_price(past: Past, economics: Economics, config: PolicyConfig) -> int:
     def few_enough(price: int) -> bool:
         costs = expected_costs(past.p, past.amount_paise, economics, price)
@@ -164,6 +198,11 @@ def tune_policy(
         cut_off = best_cut_off(past, economics, config)
         return PolicySettings(
             kind=kind, economics=economics, caution=config.caution, cut_off=cut_off
+        )
+    if kind == "D1R":
+        hold, stop = best_band(past, economics, config)
+        return PolicySettings(
+            kind=kind, economics=economics, caution=config.caution, cut_off=stop, hold_from=hold
         )
     if kind == "D2":
         touch = _touch_price(past, economics, config)
