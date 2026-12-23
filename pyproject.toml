@@ -74,7 +74,7 @@ files = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "threadpoolctl.*"] # they ship no types
+module = ["scipy.*", "sklearn.*", "threadpoolctl.*"] # they ship no types
 ignore_missing_imports = true
 
 [tool.pytest]
