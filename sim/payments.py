@@ -40,6 +40,7 @@ class Payments:
     second_device: Bools
     family_device: Bools
     new_phone: Bools
+    hostel_address: Bools
 
     def __len__(self) -> int:
         return len(self.card)
@@ -111,6 +112,7 @@ class Planner:
         category = choose(self._category_weights, self._stream(card, "category").random(count))
         online = self._stream(card, "online").random(count) < self._online_share[category]
         merchant = self._merchants(card, category, online)
+        address = self._addresses(card, online)
         devices = self._world.devices
         share = self._config.second_device.use if card.has_second_device else 0.0
         second = self._uses(card, "second_device", share, online)
@@ -131,11 +133,13 @@ class Planner:
             category=category,
             merchant=merchant,
             device=device,
-            address=self._addresses(card, online),
+            address=address,
             channel=self._channels(card, online),
             second_device=second & ~family,
             family_device=family,
             new_phone=replaced & ~second & ~family,
+            hostel_address=(card.hostel is not None)
+            & (address == self._world.addresses.home(card)),
         )
 
     def _uses(self, card: Card, device: str, share: float, online: Bools) -> Bools:

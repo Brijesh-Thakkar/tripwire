@@ -60,3 +60,24 @@ def test_new_phones(world: World, payments: Payments) -> None:
     changed = np.isin(payments.card, list(moments))
     on_phone = changed & ~payments.second_device & ~payments.family_device
     assert 0.35 < payments.new_phone[on_phone].mean() < 0.65
+
+
+def test_a_hostel_shares_one_address(world: World, payments: Payments) -> None:
+    assert len(world.hostels) == 2
+    for number, hostel in enumerate(world.hostels):
+        residents = np.isin(payments.card, hostel.cards)
+        address = np.unique(payments.address[residents & payments.hostel_address])
+        assert address.tolist() == [world.addresses.home(world.cards[hostel.cards[0]])]
+        assert all(world.cards[card].hostel == number for card in hostel.cards)
+        # Nearly everyone shows up. A few cards pay only in shops, or hardly at all.
+        seen = np.unique(payments.card[payments.address == address[0]])
+        assert set(seen.tolist()) <= set(hostel.cards)
+        assert len(seen) > 0.85 * len(hostel.cards)
+
+
+def test_mobile_addresses_serve_many_unrelated_cards(world: World, payments: Payments) -> None:
+    mobile = world.addresses.is_mobile(payments.address)
+    pairs = np.unique(np.stack([payments.address, payments.card])[:, mobile], axis=1)
+    assert np.median(np.unique(pairs[0], return_counts=True)[1]) > 100
+    # Payments in shops never come from a home address.
+    assert mobile[payments.channel == IN_SHOP].all()
