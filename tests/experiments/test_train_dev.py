@@ -32,11 +32,15 @@ class InOneProcess(Pieces):
 
 def few_trials() -> Settings:
     settings, few = load_settings(), {"trials": 2, "rule_changes": 3, "refusal_changes": 3}
-    return settings.model_copy(update={"search": settings.search.model_copy(update=few)})
+    small_trees = settings.trees.model_copy(update={"count": (10, 30)})
+    search = settings.search.model_copy(update=few)
+    return settings.model_copy(update={"search": search, "trees": small_trees})
 
 
 Study = tuple[InOneProcess, dict[str, Any], dict[str, Any]]
-CONFIG = small(cards=200, days=120, changes={"fraud": {"rate": 0.04}})
+# A short world, because an empty minute costs time too: the rules decide 40 days, not 60.
+SHORT = {"rules_days": 40, "retrain_every_days": 10}
+CONFIG = small(cards=200, days=70, changes={"fraud": {"rate": 0.05}, "schedule": SHORT})
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +64,7 @@ def test_every_model_scores_the_same_payments(study: Study) -> None:
 def test_the_models_retrain_on_the_schedule(study: Study) -> None:
     for name in ("M3", "M3-L2"):
         for story in study[1]["stories"][name]:
-            assert [one["cut_off_day"] for one in story] == [60, 74, 88, 102, 116]
+            assert [one["cut_off_day"] for one in story] == [40, 50, 60]
     sources = {part["source"] for one in study[1]["stories"]["M3"][0] for part in one["sets"]}
     assert sources == {"reports"}
 
