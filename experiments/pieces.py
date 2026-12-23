@@ -16,7 +16,8 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-WORLD_MEGABYTES = 2_700  # one world: 15% above a measured peak of 2,321 with one policy
+WORLD_MEGABYTES = 3_340  # everything in one world: the measured peak of 2,901, with 15% on top
+FEW_POLICIES_MEGABYTES = 2_700  # without the models of gate G3: 2,321, with 15% on top
 SPARE_MEGABYTES = 3_000  # for everything else on this computer
 SPARE_CORES = 2
 PATIENCE_SECONDS = 3_600  # other programs come and go

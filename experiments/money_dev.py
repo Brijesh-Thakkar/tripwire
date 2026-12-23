@@ -16,7 +16,7 @@ from experiments.measure import load_model_gates
 from experiments.money import Finished, money
 from experiments.money_results import write_money_results
 from experiments.money_tables import rescored
-from experiments.pieces import REPO, WORLD_MEGABYTES, Job, Pieces, key_of
+from experiments.pieces import FEW_POLICIES_MEGABYTES, REPO, WORLD_MEGABYTES, Job, Pieces, key_of
 from experiments.redteam import attack, without_defence
 from experiments.train_dev import write_json
 from experiments.world_job import (
@@ -100,14 +100,22 @@ def slot_world(config: SimConfig, seed: int, slots: int, out: Path) -> None:
 
 
 def job(
-    name: str, config: SimConfig, seed: int, work: Callable[[Path], None], *more: object
+    name: str,
+    config: SimConfig,
+    seed: int,
+    work: Callable[[Path], None],
+    *more: object,
+    megabytes: int = FEW_POLICIES_MEGABYTES,
 ) -> Job:
     key = key_of("money", config.model_dump(), seed, more, files=MONEY_FILES)
-    return Job(name=name, key=key, work=work, megabytes=WORLD_MEGABYTES)
+    return Job(name=name, key=key, work=work, megabytes=megabytes)
 
 
 def money_jobs(config: SimConfig, seeds: Sequence[int]) -> list[Job]:
-    return [job(f"money-{s}", config, s, partial(money_world, config, s)) for s in seeds]
+    return [
+        job(f"money-{s}", config, s, partial(money_world, config, s), megabytes=WORLD_MEGABYTES)
+        for s in seeds
+    ]
 
 
 def red_job(config: SimConfig, seed: int) -> Job:
