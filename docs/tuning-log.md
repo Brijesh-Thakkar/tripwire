@@ -57,6 +57,23 @@ The same rule also refuses a genuine customer who tries again after one refusal.
 
 D0 was not changed after this result was seen.
 
+### Decision of the owner: no second attempt at G3 (2026-12-23)
+
+The second attempt was going to judge G3 on a run in which D0 explores, so that the model sees some of what D0 refuses. The owner said no. **G3 would then judge a model that the money comparison does not use.** The headline comparison and EXP-6 stay as they are, D0 stays as it is, and G3 is reported as it falls. The second attempt stays unused.
+
+The preview of G3 for M3 with LC on the six development worlds. The method and the settings are the same in both columns. Only the rules that decide are different, so the rules are the cause.
+
+| Condition of G3 | Worlds of the old D0 | Worlds of the new D0 |
+| --- | --- | --- |
+| Lead over M0 on average precision | +0.317 (+0.278 to +0.356), would hold | +0.005 (-0.065 to +0.076), would fail |
+| Lead over M1 on average precision | +0.047 (+0.032 to +0.063), would hold | +0.028 (-0.036 to +0.093), would fail |
+| Predicted loss, overall (limit 10%) | +1.2%, would hold | -17.4%, would fail |
+| Under ₹500 (limit 25%) | -4.5%, would hold | -37.0%, would fail |
+| ₹500 to ₹2,000 | -2.1%, would hold | -17.1%, would hold |
+| ₹2,000 to ₹5,000 | -6.2%, would hold | -16.7%, would hold |
+| ₹5,000 to ₹10,000 | -5.4%, would hold | -15.8%, would hold |
+| ₹10,000 and above | +16.2%, would hold | -16.1%, would hold |
+
 ## D3: attempts to improve it
 
 At most two are allowed. None so far.
