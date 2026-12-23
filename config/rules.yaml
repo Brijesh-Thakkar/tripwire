@@ -1,7 +1,7 @@
 # The hand-written rules (D0). Each rule that fits a payment adds its points. The rules, their
-# limits and the first points come from the fraud descriptions in section 4 of docs/PRD.md and from
-# common sense, not from a look at the simulator's settings. The points and the two cut-offs that
-# decide are tuned on the development worlds, and stand in config/chosen.json.
+# limits and the first points follow the fraud descriptions in section 4 of docs/PRD.md. Their author
+# had read the simulator's spec, so D0 is a stronger baseline than a bank would start with. The points
+# and the two cut-offs are tuned on the development worlds, and stand in config/chosen.json.
 #
 # when:   every condition must hold. A missing value (no history, no answer) never fits.
 # points: the hand-written start, which is also the first trial.
