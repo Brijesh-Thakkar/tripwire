@@ -5,7 +5,7 @@
 ## What it is
 
 - **Task:** the probability that one card payment is fraud, with reasons, at the moment of the payment. The cost rule, not the model, decides what happens (M5).
-- **Main model (M3):** two sets of XGBoost trees, averaged and calibrated. One learned from customers' fraud reports, the other from analysts' verdicts. At most 500 trees of depth 6 in total.
+- **Main model (M3):** one set of XGBoost trees, calibrated on newer payments. It learned from customers' fraud reports. Analysts' refusals count only in the calibration. At most 500 trees.
 - **Backup model:** the same method with request features only, for when the feature store does not answer.
 - **If both fail:** the tuned rules (D0).
 - **Data:** simulated payments only. No real person, card or bank is in it.
@@ -22,13 +22,12 @@
 
 ## What went against us on the development worlds
 
-These are simulated and optimistic. No setting was changed after seeing them.
+These are simulated and optimistic.
 
-- **The method for late labels did not help.** L2, which M3 uses, ranks worse than L1, and L1 ranks worse than L0, which simply calls young payments genuine. This holds in all six worlds. L0 does predict the loss worst of the three. M3 keeps L2 for now, because the choice was made before the result.
-- **M3 predicts too little loss,** by more than gate G3 allows overall and in two of the five amount bands. L1 comes closer.
-- **The rules are a weak opponent.** None of 29 random sets of points beat the ones written by hand, so a better search may find better rules. The lead of M3 over the rules may be too large.
-- **M3 stands on the shoulders of the rules.** Some of its strongest reasons are earlier refusals, and in these worlds the rules made those refusals. It is not measured how M3 does alone.
-- **The backup model is weak.** With request features only, it catches almost nothing at the same false-alarm rate, far less than the rules. Whether the rules should come first when the feature store is down must be decided in M5.
+- **Better rules took the model's lead away.** Against the first rules M3 was far ahead. Then a better search made the rules 21% cheaper, and in their worlds M3 no longer beats them on average precision beyond chance. On the same payments it still catches more of the fraud value at the same false-alarm rate. The preview of gate G3 fails.
+- **The model is blind to what the rules refuse.** They refuse everything that follows a refusal of the same card. More than half of all fraud comes there, and the model never learns it. It predicts far too little loss for such payments, and 17% too little overall. G3 allows 10%.
+- **The method for late labels from the literature did not help.** L2 ranks worse than L0, which simply calls young payments genuine. But L0 alone predicts far too little loss. So M3 uses LC, which trains like L0 and corrects the calibration. All variants are in the [tuning log](tuning-log.md).
+- **The backup model is nearly useless.** With request features only, it catches 4.9% of the fraud value at 0.5% false alarms, and 2.7% in the worlds of the first rules. In a fallback the protection comes from the caps on the amount, not from this model.
 
 ## Limits
 

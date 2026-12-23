@@ -41,6 +41,15 @@ Status: accepted, 2026-12-23. The numbers are in [results-dev.md](../results-dev
 - The manifest finds damage and mistakes. It cannot stop somebody who rewrites the manifest too. That needs the signature of REL-6.
 - The backup model uses only request features, and has M3's settings and no search of its own.
 
+## Changed on 2026-12-23: from L2 to LC, and better rules
+
+- **LC is the main method** of M1, M2, M3 and all their variants. It trains on the set of L0. Its calibration corrects for late reports, and also holds the payments that an analyst refused, each as the estimated share of refusals that are really fraud. They are flagged by source and never enter a training set (LAB-3). It was chosen on development worlds, and every variant is in [tuning-log.md](../tuning-log.md).
+- L0, L1 and L2 stay in the results as the answer to LAB-4. The statements about L2 above and below describe the first version.
+- The settings of the models were not searched again.
+- **D0 has 18 rules.** Three look at refusals, and were tuned on runs in which something is refused. The points come from a local search after the random one.
+- **The better rules make the model weaker.** They refuse everything that follows a refusal of the same card, so the bank never learns that such payments are fraud. In these worlds the preview of G3 fails. See the tuning log.
+- **The backup model is nearly useless:** it caught 2.7% of the fraud value at 0.5% false alarms in the worlds of the old D0, and catches 4.9% in those of the new one. In a fallback the protection comes from the caps on the amount, not from this model.
+
 ## Consequences
 
 - On the development worlds L0 ranks better than L1 and L2, and M3 misses the limits of G3 for predicted loss. Nothing was changed after seeing this. Changing the method is a new decision, and must be made on development worlds before the test worlds are opened.
