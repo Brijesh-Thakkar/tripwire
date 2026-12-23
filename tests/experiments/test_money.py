@@ -265,8 +265,14 @@ def test_exploration_lets_some_blocks_through_and_saves_the_chance(
     assert not finished["D2"].bank.explored
     found = explored_facts(runs, done)
     blocks = blocks_of([found])
-    assert blocks.through.tolist() == approved.tolist()
-    assert np.array_equal(blocks.chance, bank.records.chance[:n][covered])
+    first = np.array([row in bank.explored and bank.explored[row][1] for row in range(n)])
+    assert blocks.through.tolist() == bank.records.approved[:n][first].tolist()
+    assert np.array_equal(blocks.chance, bank.records.chance[:n][first])
+    assert found["later"] == covered.sum() - first.sum()
+    days = [
+        (bank.explored[row][0], bank.records.time_ms[row] // DAY) for row in np.flatnonzero(first)
+    ]
+    assert len(set(days)) == len(days), "one draw for each card and day"
     # Every bit that a bank could not know is only in the truth.
     assert not blocks.frauds[~blocks.through].any()
     assert blocks.frauds[blocks.through & ~blocks.is_fraud].sum() == 0

@@ -2,7 +2,9 @@
 
 A would-be block that went through with chance e stands for 1 / e of them. So the bank can estimate
 how many of its blocks were right, only from the few that it let through. The estimate covers only
-what exploration covers: amounts up to the limit, before the day's budget was used up.
+what exploration covers: amounts up to the limit, before the day's budget was used up, and the first
+would-be block of each card and day. After a refused one the later ones cannot go through, so
+nothing can be said about them.
 """
 
 import hashlib
@@ -25,7 +27,7 @@ from learning.training_set import reported_fraud
 from sim.clock import DAY
 
 RESAMPLES = 2_000
-MAIN = "weighted"  # the estimate that gate G4 looks at
+MAIN = "robust"  # the estimate that gate G4 looks at. Chosen on development world 1001
 
 
 def simulation_key(seed: int) -> bytes:
@@ -52,20 +54,24 @@ def explored_facts(runs: WorldRuns, done: Finished) -> dict[str, Any]:
     assert bank is not None  # noqa: S101 - only a policy explores
     end = runs.config.world.days * DAY
     log = bank.records.log(runs.registry.names, known_by(done.labels, end))
-    rows = np.array(sorted(bank.explored), dtype=np.int64)
+    rows = np.array([row for row, (_, first) in bank.explored.items() if first], dtype=np.int64)
+    later = [row for row, (_, first) in bank.explored.items() if not first]
+    cards = {row: card for row, (card, _) in bank.explored.items()}
     # A late report must not turn a fraud into a genuine payment. So each report that has arrived
     # stands for those that are still to come, as in the calibration.
     delay = estimate_delay(log, end)
     age = end - log.time_ms[rows]
     reported = reported_fraud(log, end)[rows]
     names = [one.decode() for one in log.ids[rows].tolist()]
-    numbers = {card: n for n, card in enumerate(sorted(set(bank.explored.values())))}
+    numbers = {card: n for n, card in enumerate(sorted(set(cards.values())))}
     late = log.time_ms >= runs.first_ms
     return {
         "refused": int(np.count_nonzero(late & ~log.approved)),
+        "later": len(later),
+        "later_frauds": sum(log.ids[row].decode() in done.fraud_kind for row in later),
         "report_share_by_day": delay.by_day.tolist(),
         "blocks": {
-            "card": [numbers[bank.explored[row]] for row in rows.tolist()],
+            "card": [numbers[cards[row]] for row in rows.tolist()],
             "time_ms": log.time_ms[rows].tolist(),
             "amount_paise": log.amount_paise[rows].tolist(),
             "p": bank.records.p[rows].tolist(),
@@ -122,6 +128,20 @@ def _robust(sums: Floats) -> Floats:
 ESTIMATES = {"weighted": _weighted, "robust": _robust}
 
 
+def _columns(blocks: Blocks) -> list[Floats]:
+    w = np.where(blocks.through, 1 / blocks.chance, 0.0)
+    return [w * blocks.frauds, w, w * (blocks.frauds - blocks.p), blocks.p, np.ones(len(w))]
+
+
+def sums_of(blocks: Blocks) -> Floats:
+    """Return all that an estimate needs. Sums of several worlds can be added."""
+    return np.array([one.sum() for one in _columns(blocks)])
+
+
+def estimate_of(blocks: Blocks, method: str) -> float:
+    return float(ESTIMATES[method](sums_of(blocks)))
+
+
 @dataclass(frozen=True)
 class Estimate:
     precision: Interval  # what the bank would say
@@ -139,8 +159,7 @@ def block_precision(blocks: Blocks, confidence: float, method: str = MAIN) -> Es
     """
     if not blocks.through.any():
         return None
-    w = np.where(blocks.through, 1 / blocks.chance, 0.0)
-    columns = [w * blocks.frauds, w, w * (blocks.frauds - blocks.p), blocks.p, np.ones(len(w))]
+    columns = _columns(blocks)
     _, place = np.unique(blocks.card, return_inverse=True)
     cards = np.column_stack([np.bincount(place, weights=one) for one in columns])
     rng, estimate = np.random.default_rng(6), ESTIMATES[method]
@@ -152,6 +171,4 @@ def block_precision(blocks: Blocks, confidence: float, method: str = MAIN) -> Es
     kept = drawn[drawn[:, 1] > 0]
     tail = (1 - confidence) / 2
     low, high = np.quantile(estimate(kept), [tail, 1 - tail]).tolist()
-    return Estimate(
-        Interval(float(estimate(cards.sum(axis=0))), low, high), float(blocks.is_fraud.mean())
-    )
+    return Estimate(Interval(estimate_of(blocks, method), low, high), float(blocks.is_fraud.mean()))

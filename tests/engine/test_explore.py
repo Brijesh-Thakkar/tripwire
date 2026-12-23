@@ -5,7 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from engine.decisions.explore import Explorer, chance, draw, load_explore_config
+from engine.decisions.explore import NOT_REACHED, Explorer, chance, draw, load_explore_config
 from engine.decisions.policy import PolicySettings
 from engine.decisions.tune import load_policy_config
 from engine.economics import load_economics
@@ -39,14 +39,28 @@ def test_trying_again_on_the_same_day_never_helps() -> None:
     explorer = Explorer(CONFIG, KEY, 10**12)
     for card in range(300):
         tries = {explorer.consider(SETTINGS, f"crd_{card}", 7, 0.5, 100_000) for _ in range(20)}
-        assert len(tries) == 1
+        # The first is covered by the estimate, and the later ones are not.
+        assert len({(one.chance, one.through) for one in tries}) == 1
+        assert sorted(one.covered for one in tries) == [False, True]
+
+
+def test_a_later_try_goes_through_only_if_all_before_it_did() -> None:
+    """Otherwise its saved chance would be wrong, and the estimate with it."""
+    explorer = Explorer(CONFIG, KEY, 10**15)
+    for card in range(4_000):
+        one, two, three = (
+            explorer.consider(SETTINGS, f"crd_{card}", 7, p, 100_000) for p in (0.7, 0.3, 0.9)
+        )
+        assert one.chance and two.chance and three.chance
+        assert one.chance == two.chance > three.chance
+        assert one.through == two.through >= three.through
 
 
 def test_large_amounts_are_never_let_through() -> None:
     explorer = Explorer(CONFIG, KEY, 10**12)
     for card in range(300):
-        assert explorer.consider(SETTINGS, f"crd_{card}", 7, 0.2, 500_001) == (None, False)
-        assert explorer.consider(SETTINGS, f"crd_{card}", 7, 0.2, 500_000)[0] is not None
+        assert explorer.consider(SETTINGS, f"crd_{card}", 7, 0.2, 500_001) == NOT_REACHED
+        assert explorer.consider(SETTINGS, f"crd_{card}", 7, 0.2, 500_000).chance is not None
 
 
 def test_the_day_stops_at_3_percent_of_the_expected_loss_and_starts_again() -> None:
@@ -55,16 +69,16 @@ def test_the_day_stops_at_3_percent_of_the_expected_loss_and_starts_again() -> N
     let, covered = 0, 0
     for card in range(3_000):
         before = explorer.spent_paise
-        e, through = explorer.consider(SETTINGS, f"crd_{card}", 7, 0.5, 100_000)
+        e, through, _ = explorer.consider(SETTINGS, f"crd_{card}", 7, 0.5, 100_000)
         assert (e is None) == (before >= explorer.budget_paise)
         let, covered = let + through, covered + (e is not None)
     # Each is expected to cost 0.5 * 1,300 - 0.5 * 170 = 565 rupees, so the third is the last.
     assert let == 3 and covered < 3_000 and explorer.spent_paise == 3 * 56_500
-    assert explorer.consider(SETTINGS, "crd_1", 8, 0.5, 100_000)[0] is not None
+    assert explorer.consider(SETTINGS, "crd_1", 8, 0.5, 100_000).chance is not None
 
 
 def test_the_share_that_goes_through_is_the_saved_chance() -> None:
     explorer = Explorer(CONFIG, KEY, 10**15)
     found = [explorer.consider(SETTINGS, f"crd_{n}", 3, 0.6, 50_000) for n in range(20_000)]
-    e = found[0][0]
-    assert e is not None and abs(np.mean([through for _, through in found]) - e) < 0.01
+    e = found[0].chance
+    assert e is not None and abs(np.mean([one.through for one in found]) - e) < 0.01

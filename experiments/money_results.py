@@ -113,7 +113,7 @@ ESTIMATE_NAMES = {
 def exploration_part(tables: Tables) -> list[str]:
     worlds = tables.worlds
     explored = [world["exploration"] for world in worlds]
-    blocks = blocks_of(explored)
+    blocks, later = blocks_of(explored), sum(one["later"] for one in explored)
     extra = [
         one["money"]["cost_paise"] - world["policies"]["D3"]["cost_paise"]
         for one, world in zip(explored, worlds, strict=True)
@@ -126,6 +126,11 @@ def exploration_part(tables: Tables) -> list[str]:
         ["Let through", f"{int(blocks.through.sum()):,}"],
         ["of them fraud", f"{int((blocks.through & blocks.is_fraud).sum()):,}"],
         ["True precision of the covered blocks", f"{blocks.is_fraud.mean():.3f}"],
+        ["Later blocks of the same card and day, not covered", f"{later:,}"],
+        [
+            "True precision of these later blocks",
+            f"{sum(o['later_frauds'] for o in explored) / later:.3f}" if later else "none",
+        ],
     ]
     for method, name in ESTIMATE_NAMES.items():
         found = block_precision(blocks, tables.confidence, method)
@@ -161,7 +166,12 @@ def exploration_part(tables: Tables) -> list[str]:
         f"its expected cost reaches {config.budget_share:.0%} of the expected fraud loss of a day.",
         "",
         "**What the estimate covers:** only payments up to that amount, and only until the day's "
-        "budget was used up. It says nothing about larger blocks. The interval resamples cards.",
+        "budget was used up, and only the first would-be block of each card and day. If that one "
+        "is refused, no later one can go through that day, so nobody learns about them. The interval "
+        "resamples cards.",
+        "",
+        "The doubly robust estimate starts from the model's p for all covered blocks, and corrects "
+        "it with the weighted outcomes of those that went through. A wrong p does not bias it.",
         "",
         "This is allowed because the money is simulated. A real bank would need sign-off for it.",
         "",

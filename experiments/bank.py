@@ -185,7 +185,9 @@ class Bank(FeaturePolicy):
         self._p = self._chance = float("nan")
         self._card = ""
         self._explorer: Explorer | None = None
-        self.explored: dict[int, str] = {}  # the card of each row that exploration covers
+        # The card of each row that exploration reached, and whether an estimate covers it.
+        self.explored: dict[int, tuple[str, bool]] = {}
+        self._covered = False
         self._values: Sequence[float] = ()
 
     # What FeaturePolicy asks for
@@ -214,7 +216,7 @@ class Bank(FeaturePolicy):
         )
         self.actions.append(action)
         if not math.isnan(self._chance):
-            self.explored[row] = payment.card_id
+            self.explored[row] = payment.card_id, self._covered
         if action == "review":
             self._waiting[payment.payment_id] = row, self._final
         else:
@@ -267,9 +269,10 @@ class Bank(FeaturePolicy):
             self._queue.take()
         elif choice.action == "block" and self._explorer:
             day = (found.at_ms - self._start) // DAY
-            e, through = self._explorer.consider(settings, self._card, day, self._p, amount)
-            self._chance = float("nan") if e is None else e
-            if through:
+            drawn = self._explorer.consider(settings, self._card, day, self._p, amount)
+            self._chance = float("nan") if drawn.chance is None else drawn.chance
+            self._covered = drawn.covered
+            if drawn.through:
                 return "approve"
         return choice.action
 

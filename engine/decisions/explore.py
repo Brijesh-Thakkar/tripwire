@@ -4,7 +4,10 @@ wrong (section 8 of docs/PRD.md). Off unless somebody turns it on (EXP-6).
 - The chance is highest near the boundary and lowest for near-certain fraud, and is saved (EXP-1).
 - Only small amounts, and only until the day's budget is used up (EXP-2). What exploration says
   about blocks therefore covers only small payments before that moment.
-- Each card has one draw a day, from a keyed hash (EXP-3). Trying again does not draw again.
+- Each card has one draw a day, from a keyed hash (EXP-3). Trying again does not draw again. So
+  after a refused block, no later one of that card can go through on that day, and its outcome can
+  never be seen. What exploration says therefore covers only the first would-be block of each card
+  and day.
 
 It is allowed here because the money is simulated. A real bank would need to sign it off (EXP-7).
 """
@@ -13,7 +16,7 @@ import hashlib
 import hmac
 import tomllib
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from pydantic import Field
 
@@ -53,8 +56,19 @@ def draw(key: bytes, card_id: str, day: int) -> float:
     return int.from_bytes(digest[:8], "big") / 2**64
 
 
+class Draw(NamedTuple):
+    """What exploration did with one would-be block."""
+
+    chance: float | None  # of going through. None if exploration does not reach this payment
+    through: bool
+    covered: bool  # the first one of its card today, so its chance is known before any outcome
+
+
+NOT_REACHED = Draw(None, False, False)
+
+
 class Explorer:
-    """Remembers what exploration has cost today."""
+    """Remembers what exploration has cost today, and the lowest chance of each card."""
 
     def __init__(self, config: ExploreConfig, key: bytes, daily_loss_paise: int) -> None:
         if len(key) < 16:
@@ -62,24 +76,28 @@ class Explorer:
         self._config, self._key = config, key
         self.budget_paise = round(daily_loss_paise * config.budget_share)
         self._day, self.spent_paise = -1, 0
+        self._lowest: dict[str, float] = {}
 
     def consider(
         self, settings: PolicySettings, card_id: str, day: int, p: float, amount_paise: int
-    ) -> tuple[float | None, bool]:
-        """Return the chance that a would-be block had, and whether it goes through.
+    ) -> Draw:
+        """Say whether a would-be block goes through.
 
-        The chance is None if exploration does not cover this payment. The cost is what approving
-        is expected to cost more than blocking, without the policy's own prices.
+        The cost is what approving is expected to cost more than blocking, without the policy's own
+        prices. A later block of the same card and day goes through only if all before it did, so
+        its chance is the lowest one so far.
         """
         if day != self._day:
-            self._day, self.spent_paise = day, 0
+            self._day, self.spent_paise, self._lowest = day, 0, {}
         config = self._config
         if amount_paise > config.highest_amount_paise or self.spent_paise >= self.budget_paise:
-            return None, False
+            return NOT_REACHED
         boundary = block_from(amount_paise, settings.economics, settings.touch_price_paise)
-        e = chance(p, boundary, config)
+        covered = card_id not in self._lowest
+        e = min(chance(p, boundary, config), self._lowest.get(card_id, 1.0))
+        self._lowest[card_id] = e
         let_through = draw(self._key, card_id, day) < e
         if let_through:
             costs = expected_costs(p, amount_paise, settings.economics)
             self.spent_paise += max(costs.approve - costs.block, 0)
-        return e, let_through
+        return Draw(e, let_through, covered)
