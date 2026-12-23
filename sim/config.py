@@ -348,6 +348,11 @@ class Labels(Settings):
         return self
 
 
+class Schedule(Settings):
+    rules_days: Count
+    retrain_every_days: Count
+
+
 class TestWorlds(Settings):
     __test__ = False  # not a pytest class
 
@@ -361,6 +366,8 @@ class Accept(Settings):
     small_share: ShareRange
     relative_miss: Share
     fraud_rate: ShareRange
+    loop_seconds: Count
+    loop_megabytes: Count
 
 
 class SimConfig(Settings):
@@ -390,6 +397,7 @@ class SimConfig(Settings):
     labels: Labels
     reactions: Reactions
     test_worlds: TestWorlds
+    schedule: Schedule
     accept: Accept
 
     @property

@@ -143,6 +143,8 @@ small_paise = 5_000        # "small" means under 50 rupees
 small_share = [0.04, 0.06]
 relative_miss = 0.10       # "about": a measured rate within a tenth of its target
 fraud_rate = [0.002, 0.004] # gate G1
+loop_seconds = 180         # one full world in the closed loop, planning included
+loop_megabytes = 2_000
 
 # ---------------------------------------------------------------------------------------------
 # Fraud. PRD section 4 describes the eight types. The numbers below are our assumptions, chosen
@@ -257,3 +259,7 @@ stop_days = 14
 
 [test_worlds]
 vary = 0.30 # SIM-7: fraud rate, attack mix and genuine noise differ by up to this share
+
+[schedule] # SIM-8: the same in every world
+rules_days = 60          # the tuned rules decide for everyone, as in a bank before its first model
+retrain_every_days = 14
