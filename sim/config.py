@@ -63,6 +63,8 @@ class Cities(Settings):
     def _match(self) -> Self:
         if len(self.weights) != len(self.tiers):
             raise ValueError("cities need one weight for each tier entry")
+        if sum(weight > 0 for weight in self.weights) < 2:
+            raise ValueError("people travel, so at least two cities need a weight above zero")
         if not set(self.tiers) <= set(self.tier_amount_factors):
             raise ValueError("each city tier needs an amount factor")
         return self

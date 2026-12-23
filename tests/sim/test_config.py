@@ -111,6 +111,7 @@ def test_ranges_must_rise(low: int, high: int) -> None:
         ({"world": {"payments_per_day": math.inf}}, "finite number"),
         ({"world": {"merchants": 19}}, "two merchants for each category"),
         ({"cities": {"weights": [1]}}, "one weight for each tier"),
+        ({"cities": {"weights": [1] + [0] * 11}}, "at least two cities"),
         ({"customers": {"age_weights": [1, 1]}}, "each age band"),
         ({"customers": {"age_bands": ["a", "a", "b", "c"]}}, "must differ"),
         ({"activity": {"hour_weights": [1.0] * 23}}, "at least 24"),

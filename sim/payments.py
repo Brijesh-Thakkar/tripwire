@@ -41,6 +41,7 @@ class Payments:
     family_device: Bools
     new_phone: Bools
     hostel_address: Bools
+    travelling: Bools
 
     def __len__(self) -> int:
         return len(self.card)
@@ -98,7 +99,10 @@ class Planner:
         return self._world.streams.get("card", card.number, purpose)
 
     def _session_times(self, card: Card) -> Ints:
-        counts = self._stream(card, "sessions").poisson(card.sessions_per_day * self._busyness)
+        rate = card.sessions_per_day * self._busyness
+        if card.trip is not None:
+            rate[card.trip.first_day : card.trip.end_day] *= self._config.travel.activity_factor
+        counts = self._stream(card, "sessions").poisson(rate)
         day = np.repeat(np.arange(len(counts)), counts)
         uniform = self._stream(card, "hours").random((len(day), 2))
         hour = choose(self._hours, uniform[:, 0])
@@ -109,10 +113,16 @@ class Planner:
     def _shopping(self, card: Card) -> Payments:
         times = self._session_times(card)
         count = len(times)
+        away = np.zeros(count, dtype=np.bool_)
+        city = np.full(count, card.city)
+        if card.trip is not None:
+            day = times // DAY
+            away = (day >= card.trip.first_day) & (day < card.trip.end_day)
+            city[away] = card.trip.city
         category = choose(self._category_weights, self._stream(card, "category").random(count))
         online = self._stream(card, "online").random(count) < self._online_share[category]
-        merchant = self._merchants(card, category, online)
-        address = self._addresses(card, online)
+        merchant = self._merchants(card, category, online, city, away)
+        address = self._addresses(card, online, city, away)
         devices = self._world.devices
         share = self._config.second_device.use if card.has_second_device else 0.0
         second = self._uses(card, "second_device", share, online)
@@ -129,7 +139,7 @@ class Planner:
             source=SHOPPING,
             session=np.arange(count),
             time_ms=times,
-            amount_paise=self._amounts(card, category, merchant),
+            amount_paise=self._amounts(card, category, merchant, away),
             category=category,
             merchant=merchant,
             device=device,
@@ -138,6 +148,7 @@ class Planner:
             second_device=second & ~family,
             family_device=family,
             new_phone=replaced & ~second & ~family,
+            travelling=away,
             hostel_address=(card.hostel is not None)
             & (address == self._world.addresses.home(card)),
         )
@@ -147,8 +158,10 @@ class Planner:
         chosen: Bools = online & (self._stream(card, f"{device}_use").random(len(online)) < share)
         return chosen
 
-    def _merchants(self, card: Card, category: Ints, online: Bools) -> Ints:
-        """Most payments go to the customer's favourites, the rest to any popular shop."""
+    def _merchants(
+        self, card: Card, category: Ints, online: Bools, city: Ints, away: Bools
+    ) -> Ints:
+        """At home most payments go to favourites. The rest, and all on a trip, go to any shop."""
         shops = self._config.shops
         shape = (len(self._median), 2, shops.favourites)
         favourites = self._stream(card, "favourites").random(shape)
@@ -156,16 +169,18 @@ class Planner:
         slot = (uniform[:, 1] * shops.favourites).astype(np.int64)
         favourite = favourites[category, online.astype(np.int64), slot]
         # A favourite is a fixed draw, so it always leads to the same shop.
-        draw = np.where(uniform[:, 0] < shops.favourite_share, favourite, uniform[:, 2])
-        place = np.where(online, ONLINE, card.city + 1)
+        known = ~away & (uniform[:, 0] < shops.favourite_share)
+        draw = np.where(known, favourite, uniform[:, 2])
+        place = np.where(online, ONLINE, city + 1)
         return self._world.finder.find(category, place, draw)
 
-    def _amounts(self, card: Card, category: Ints, merchant: Ints) -> Ints:
+    def _amounts(self, card: Card, category: Ints, merchant: Ints, away: Bools) -> Ints:
         amounts = self._config.amounts
         count = len(category)
         spread = np.exp(self._sigma[category] * self._stream(card, "amount").normal(size=count))
         level = card.amount_factor * self._world.merchants.price_factor[merchant]
-        wanted: Floats = self._median[category] * spread * level
+        trip = np.where(away, self._config.travel.amount_factor, 1.0)
+        wanted: Floats = self._median[category] * spread * level * trip
         uniform = self._stream(card, "rounding").random((count, 2))
         low, high = amounts.over_limit
         # Not the limit itself: a pile of payments at exactly the limit would look odd.
@@ -174,13 +189,13 @@ class Planner:
         style = (uniform[:, 1:] >= self._rounding[category]).sum(axis=1)
         return to_price(wanted, np.minimum(style, 2), amounts, card.limit_paise)
 
-    def _addresses(self, card: Card, online: Bools) -> Ints:
-        """Online payments mostly come from home. Payments in shops use the phone's network."""
+    def _addresses(self, card: Card, online: Bools, city: Ints, away: Bools) -> Ints:
+        """Online payments mostly come from where people sleep, others from the phone's network."""
         uniform = self._stream(card, "address").random((len(online), 2))
-        at_home = online & (uniform[:, 0] < self._config.network.home_share)
-        city = np.full(len(online), card.city)
-        mobile = self._world.addresses.mobile(city, uniform[:, 1])
-        return np.where(at_home, self._world.addresses.home(card), mobile)
+        addresses = self._world.addresses
+        indoors = online & (uniform[:, 0] < self._config.network.home_share)
+        room = np.where(away, addresses.on_trip(card), addresses.home(card))
+        return np.where(indoors, room, addresses.mobile(city, uniform[:, 1]))
 
     def _channels(self, card: Card, online: Bools) -> Ints:
         app = self._stream(card, "channel").random(len(online)) < self._config.shops.app_share

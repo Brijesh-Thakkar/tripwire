@@ -5,6 +5,7 @@
 
 import numpy as np
 
+from sim.clock import DAY
 from sim.payments import IN_SHOP, Payments
 from sim.world import World
 from tests.sim.worlds import close
@@ -81,3 +82,44 @@ def test_mobile_addresses_serve_many_unrelated_cards(world: World, payments: Pay
     assert np.median(np.unique(pairs[0], return_counts=True)[1]) > 100
     # Payments in shops never come from a home address.
     assert mobile[payments.channel == IN_SHOP].all()
+
+
+def test_trips(world: World, payments: Payments) -> None:
+    trips = {card.number: card.trip for card in world.cards if card.trip is not None}
+    assert close(len(trips), len(world.cards), 0.08)
+    # A card that starts in the last days has its trip cut short by the end of the world.
+    whole = [trip for card, trip in trips.items() if not world.cards[card].is_new]
+    assert {trip.end_day - trip.first_day for trip in whole} == set(range(2, 11))
+    assert all(trip.first_day < trip.end_day <= 120 for trip in trips.values())
+    away = payments.where(payments.travelling)
+    assert set(away.card.tolist()) <= set(trips)
+    for number, trip in trips.items():
+        card = world.cards[number]
+        assert trip.city != card.city
+        assert trip.first_day >= card.opened_ms // DAY
+        mine = away.where(away.card == number)
+        assert ((mine.time_ms >= trip.first_day * DAY) & (mine.time_ms < trip.end_day * DAY)).all()
+        assert not (mine.address == world.addresses.home(card)).any()
+    # A city may have no shop of some kind. Then any other city will do, even the home city.
+    homes = np.array([card.city for card in world.cards])[away.card] + 1
+    in_shop = away.channel == IN_SHOP
+    assert np.mean(world.merchants.place[away.merchant][in_shop] == homes[in_shop]) < 0.01
+
+
+def test_travellers_spend_more_and_more_often(world: World, payments: Payments) -> None:
+    """Over 300 travellers with a few payments a trip, so the tolerances are wide."""
+    factors = np.array([card.amount_factor for card in world.cards])[payments.card]
+    level = np.log(payments.amount_paise / factors)
+    higher = level[payments.travelling].mean() - level[~payments.travelling].mean()
+    error = level.std() / np.sqrt(payments.travelling.sum())
+    assert abs(higher - np.log(1.6)) < 4 * error
+    trips = [(card, card.trip) for card in world.cards if card.trip is not None]
+    normal = sum(card.sessions_per_day * (trip.end_day - trip.first_day) for card, trip in trips)
+    assert 1.2 < payments.travelling.sum() / normal < 1.9
+
+
+def test_new_shops_on_trips(world: World, payments: Payments) -> None:
+    """The share of payments at a shop the same card also used at home."""
+    known = {tuple(p) for p in np.stack([payments.card, payments.merchant]).T[~payments.travelling]}
+    away = np.stack([payments.card, payments.merchant]).T[payments.travelling]
+    assert np.mean([tuple(pair) in known for pair in away]) < 0.5

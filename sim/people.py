@@ -20,6 +20,13 @@ class Group:
 
 
 @dataclass(frozen=True)
+class Trip:
+    city: int
+    first_day: int
+    end_day: int  # the first day back home
+
+
+@dataclass(frozen=True)
 class Card:
     """One card and its only user. All of it is hidden from the bank, unless a payment shows it."""
 
@@ -37,6 +44,7 @@ class Card:
     hour_shift_ms: int
     has_second_device: bool
     new_phone_ms: int | None  # when a new phone replaces the first one
+    trip: Trip | None
 
     @property
     def is_new(self) -> bool:
@@ -104,6 +112,27 @@ def new_phone(config: SimConfig, streams: Streams, number: int, opened_ms: int) 
     return start + int(moment * (config.world.days * DAY - start))
 
 
+def plan_trip(
+    config: SimConfig, streams: Streams, number: int, opened_ms: int, home: int
+) -> Trip | None:
+    """Return whole days in another city, from the day the card starts at the earliest, or None."""
+    if not is_chosen(streams, number, "travel", config.travel.share):
+        return None
+    rng = streams.get("card", number, "trip")
+    length = int(rng.integers(config.travel.days[0], config.travel.days[1] + 1))
+    uniform = rng.random(2)
+    earliest = max(opened_ms, 0) // DAY
+    room = max(config.world.days - length - earliest, 0)
+    first_day = earliest + int(uniform[0] * (room + 1))
+    elsewhere = np.array(config.cities.weights)
+    elsewhere[home] = 0
+    return Trip(
+        city=int(choose(elsewhere, uniform[1:])[0]),
+        first_day=first_day,
+        end_day=min(first_day + length, config.world.days),
+    )
+
+
 def build_card(
     config: SimConfig,
     streams: Streams,
@@ -158,6 +187,7 @@ def build_card(
         hour_shift_ms=round(activity.hour_shift_hours * HOUR * normal[1]),
         has_second_device=is_chosen(streams, number, "second_device", config.second_device.share),
         new_phone_ms=new_phone(config, streams, number, opened_ms),
+        trip=plan_trip(config, streams, number, opened_ms, city),
     )
 
 
