@@ -6,7 +6,7 @@ All payments are simulated. No real payments, cards or people are involved.
 
 ## Status
 
-Early build. The simulator is complete: genuine customers, eight fraud types, reactions to decisions, late labels and true costs. The engine and the models are not built yet.
+Early build. The simulator is complete: genuine customers, eight fraud types, reactions to decisions, late labels and true costs. The 65 live features are complete, in memory and in Valkey, with proof that both give the same values. The rules, the models and the API are not built yet.
 
 ## Results
 
@@ -24,6 +24,7 @@ make check  # lint, types, tests, web build and smoke test
 
 make sim-report       # run one full simulated world and write out/sim-report.md
 make giveaway         # check that six worlds do not give fraud away, in about 5 minutes
+make feature-report   # describe every feature on one full simulated world, in about 4 minutes
 make seal-test-seeds  # once, by the owner: make the secret test seeds and print their SHA-256
 
 make scan-secrets    # gitleaks on the full git history
@@ -38,11 +39,13 @@ Kafka, Valkey and Postgres run in Docker Compose. You need [Docker](https://docs
 ```bash
 make up     # create passwords if missing, start, and wait until healthy
 make itest  # test the logins and rights against the real services
+make parity # compare 50,000 payments in both feature stores
 make down   # stop, and keep the data
 make reset  # stop, and delete the data after you confirm
 ```
 
 - No port is published, so tools on your computer cannot connect to `localhost`. Tests run in a container on the same network.
+- If your `.secrets/` is older than the live features, Valkey refuses `TIME`. [0007](docs/decisions/0007-features-computed-twice.md) has the one-line fix.
 - Passwords are random and live in `.secrets/`, which git ignores. If you delete that folder, run `make reset` too, because Postgres keeps the old ones.
 - There is one Kafka broker, so losing its disk loses its events. See [0004](docs/decisions/0004-local-services.md).
 
@@ -57,6 +60,7 @@ make reset  # stop, and delete the data after you confirm
 
 - [Product spec](docs/PRD.md)
 - [Simulator spec](docs/simulator-spec.md), its [changes](docs/simulator-changes.md) and the [evidence for gate G1](docs/g1-evidence.md)
+- [Features](config/features.yaml), [why there are two stores](docs/decisions/0007-features-computed-twice.md) and the [evidence for gate G2](docs/g2-evidence.md)
 - [Security policy](SECURITY.md) and [evidence](docs/security-evidence.md)
 
 ## Licences
