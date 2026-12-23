@@ -10,7 +10,7 @@ Measured on 2026-12-23 with the frozen simulator. Everything is simulated. Setti
 | SIM-4 late labels, sealed truth | Pass | `test_labels.py`: `test_no_later_label_is_ever_visible`, `test_known_at_is_the_only_way_to_read_labels`. `test_truth_is_sealed.py` |
 | SIM-5 frozen spec | Pass | `test_freeze.py`: `test_this_repo_is_unchanged_or_explained` |
 | SIM-6 no give-away | Pass | `make giveaway`, below. `test_giveaway.py` proves that planted leaks are found |
-| SIM-7 seeds and variation | Pass, with one step open | `test_seal_test_seeds.py`, `test_variation.py`. The owner still has to run `make seal-test-seeds` and commit the hash |
+| SIM-7 seeds and variation | Pass | `test_seal_test_seeds.py`, `test_variation.py`. The owner sealed the 20 test seeds on 2026-12-23. The SHA-256 that `make seal-test-seeds` printed is in [config/test-seeds.sha256](../config/test-seeds.sha256) |
 | SIM-8 same schedule | Pass for the simulator | `test_phases.py`, with stand-in policies. The tuned rules and the model do not exist yet |
 | SIM-9 floor and ceiling | Pass | `test_scorer.py`: `test_every_policy_lies_between_the_floor_and_the_ceiling`, and `make sim-report` |
 
