@@ -156,7 +156,7 @@ def exploration_part(tables: Tables) -> list[str]:
         "",
         "This is allowed because the money is simulated. A real bank would need sign-off for it.",
         "",
-        *tables.table(["Fact", "All development worlds"], rows),
+        *tables.table(["Fact", "All worlds"], rows),
         "Average precision of the model on the payments of the run where D0 decides:",
         "",
         *tables.table(
