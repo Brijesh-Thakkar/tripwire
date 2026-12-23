@@ -23,6 +23,7 @@ from engine.features.registry import Registry
 from engine.rules import Rules
 from engine.scoring.model import Model
 from experiments.closed_loop import FeaturePolicy
+from experiments.quick import QuickModel
 from learning.calibrate import calibration_set
 from learning.log import DAY, Labels, Log
 from learning.recipes import Recipe
@@ -165,6 +166,7 @@ class Bank(FeaturePolicy):
         self._queue = Queue(start_ms)
         self._every_ms = self._next_ms = 0
         self._how: Learning | None = None
+        self._quick: QuickModel | None = None  # the newest model
         self._final: Final = rules.book.last_resort
         self._p = float("nan")
         self._values: Sequence[float] = ()
@@ -215,9 +217,11 @@ class Bank(FeaturePolicy):
         return self._rules_book.decide(found.values)
 
     def _by_model(self, found: Observation) -> Action:
-        self._values, settings, model = found.values, self.settings, self.models[-1][1]
+        self._values, settings = found.values, self.settings
+        if self._quick is None:
+            self._quick = QuickModel(self.models[-1][1])
         assert settings is not None  # noqa: S101 - set by learn(), before this can be called
-        model_p = float(model.probability(np.array([found.values], dtype=np.float32))[0])
+        model_p = self._quick.probability(found.values)
         day_ms = self._queue.now(found.at_ms)
         amount = int(found.values[self._amount])
         refused = self._refused(found.values)
@@ -241,10 +245,12 @@ class Bank(FeaturePolicy):
         self._how, self._every_ms, self._next_ms = how, every_ms, now_ms + every_ms
         self.models, self.settings = [(now_ms, first)], settings
         self._rule = self._by_model
+        self._quick = None
 
     def _train(self, now_ms: int, known: Sequence[Label]) -> None:
         how = self._how
         assert how is not None  # noqa: S101 - the caller checked it
+        self._quick = None
         self.models.append(
             (now_ms, fit(self.records.log(self.registry.names, known), now_ms, how, self.registry))
         )

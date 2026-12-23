@@ -1,5 +1,6 @@
 """The money runs: the first days are shared, nothing leaks, and all policies face one plan."""
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from experiments.money import (
     money,
     periods,
 )
+from experiments.quick import QuickModel
 from learning.log import DAY
 from learning.recipes import Recipe, TreeParams
 from learning.settings import load_settings
@@ -179,3 +181,14 @@ def test_refusals_are_read_alike_from_a_table_and_from_one_payment(
     assert refused_before(values[busy], REGISTRY).tolist() == [
         read(row) for row in values[busy].tolist()
     ]
+
+
+def test_the_quick_way_to_score_gives_the_same_bits(finished: dict[str, Finished]) -> None:
+    bank = finished["D3"].bank
+    assert bank is not None
+    count, (_, model) = bank.records.count, bank.models[-1]
+    values = bank.records.values[count - 3_000 : count]
+    two = dataclasses.replace(model, parts=(model.parts[0], bank.models[0][1].parts[0]))
+    for one in (model, two):
+        quick = QuickModel(one)
+        assert [quick.probability(row) for row in values] == one.probability(values).tolist()
