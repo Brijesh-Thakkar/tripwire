@@ -20,7 +20,7 @@ class Ids:
     def __init__(self, seed: int) -> None:
         self.seed = seed
 
-    def get(self, prefix: Prefix, *number: int) -> str:
-        """Return the token of one entity. Several numbers name one inside another."""
+    def get(self, prefix: Prefix, *number: int | str) -> str:
+        """Return the token of one entity. Several numbers or names stand for one inside another."""
         token = base64.b32encode(digest(TOKEN_LENGTH * 5 // 8, "id", self.seed, prefix, *number))
         return f"{prefix}_{token.decode().lower()}"
