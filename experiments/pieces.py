@@ -16,6 +16,7 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+WORLD_MEGABYTES = 3_300  # one whole world: about 15% above the most that was seen so far
 SPARE_MEGABYTES = 3_000  # for everything else on this computer
 SPARE_CORES = 2
 PATIENCE_SECONDS = 600

@@ -16,11 +16,10 @@ from experiments.measure import load_model_gates
 from experiments.money import Finished, money
 from experiments.money_results import write_money_results
 from experiments.money_tables import rescored
-from experiments.pieces import REPO, Job, Pieces, key_of
+from experiments.pieces import REPO, WORLD_MEGABYTES, Job, Pieces, key_of
 from experiments.redteam import attack, without_defence
 from experiments.train_dev import write_json
 from experiments.world_job import (
-    MEGABYTES,
     MONEY_FILES,
     chosen_learning,
     peak_megabytes,
@@ -93,7 +92,7 @@ def job(
     name: str, config: SimConfig, seed: int, work: Callable[[Path], None], *more: object
 ) -> Job:
     key = key_of("money", config.model_dump(), seed, more, files=MONEY_FILES)
-    return Job(name=name, key=key, work=work, megabytes=MEGABYTES)
+    return Job(name=name, key=key, work=work, megabytes=WORLD_MEGABYTES)
 
 
 def money_jobs(config: SimConfig, seeds: Sequence[int]) -> list[Job]:

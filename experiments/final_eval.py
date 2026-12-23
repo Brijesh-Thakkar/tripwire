@@ -24,10 +24,10 @@ from typing import Any
 from experiments import eval_freeze, freeze
 from experiments.final_results import gates_of, write_final_results
 from experiments.findings import read_json
-from experiments.pieces import REPO, Job, Pieces, key_of
+from experiments.pieces import REPO, WORLD_MEGABYTES, Job, Pieces, key_of
 from experiments.seal_test_seeds import SEALED
 from experiments.train_dev import write_json
-from experiments.world_job import MEGABYTES, start_world, whole_world
+from experiments.world_job import start_world, whole_world
 from learning.settings import load_settings
 from sim.config import SimConfig, load_world, parse_config
 from sim.variation import test_world_config
@@ -160,7 +160,7 @@ def evaluate(places: Places, root: Path, ask: Callable[[str], str]) -> dict[str,
                 name=f"test-{number + 1:02d}",
                 key=key_of("final", run, code, seeds_hash, number),
                 work=partial(test_world, places.seeds, number, places.world),
-                megabytes=400 if places.world else MEGABYTES,  # a rehearsal is tiny
+                megabytes=400 if places.world else WORLD_MEGABYTES,  # a rehearsal is tiny
             )
             for number in range(count)
         ]

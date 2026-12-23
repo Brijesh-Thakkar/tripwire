@@ -25,7 +25,6 @@ from sim import economics as simulator
 from sim.config import SimConfig
 
 CONFIG = REPO / "config"
-MEGABYTES = 2_000
 MONEY_CODE = (
     "bank",
     "exploration",
