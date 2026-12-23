@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from engine.decisions.explore import Explorer
 from engine.decisions.policy import Kind, PolicySettings
 from engine.decisions.tune import tune_policy
 from engine.features.registry import Registry
@@ -158,22 +159,31 @@ class WorldRuns:
         """Set this policy with data from before the scoring period only (DEC-1)."""
         return tune_policy(kind, self._past, self.how.economics, self.how.config)
 
-    def policy(self, kind: Kind, settings: PolicySettings | None = None) -> Finished:
+    def start(self, settings: PolicySettings, explorer: Explorer | None = None) -> Bank:
+        """Return a copy of the bank as it was when day 61 began, under a policy of its own."""
+        bank = self._then.fork()
+        every = self.config.schedule.retrain_every_days * DAY
+        bank.learn(self.first_ms, every, self.how, self.model, settings, explorer)
+        return bank
+
+    def playback(self, later: Callable[[], Policy]) -> Playback:
+        """Return a policy that gives the saved answers until day 61 begins."""
+        return Playback(self._actions, self.first_ms, later)
+
+    def policy(
+        self,
+        kind: Kind,
+        settings: PolicySettings | None = None,
+        explorer: Explorer | None = None,
+    ) -> Finished:
         banks: list[Bank] = []
 
         def later() -> Bank:
-            bank = self._then.fork()
-            every = self.config.schedule.retrain_every_days * DAY
-            chosen = settings or self.settings(kind)
-            bank.learn(self.first_ms, every, self.how, self.model, chosen)
-            banks.append(bank)
-            return bank
+            banks.append(self.start(settings or self.settings(kind), explorer))
+            return banks[0]
 
         scorer, seconds, _ = loop(
-            self.plan,
-            lambda _: Playback(self._actions, self.first_ms, later),
-            self.economics,
-            self.first_day,
+            self.plan, lambda _: self.playback(later), self.economics, self.first_day
         )
         return Finished(scorer.score, banks[0], kinds_of(scorer), seconds)
 
@@ -182,7 +192,7 @@ class WorldRuns:
 
         def make(scorer: Scorer) -> Policy:
             later = scorer.oracle if name == ORACLE else ApproveEverything()
-            return Playback(self._actions, self.first_ms, lambda: later)
+            return self.playback(lambda: later)
 
         scorer, seconds, _ = loop(self.plan, make, self.economics, self.first_day)
         return Finished(scorer.score, None, {}, seconds)

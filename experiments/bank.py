@@ -14,6 +14,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from engine.decisions.caution import refusals
+from engine.decisions.explore import Explorer
 from engine.decisions.policy import Final, PolicySettings, decide
 from engine.decisions.queue import Queue
 from engine.decisions.tune import Floats, Ints, Past, PolicyConfig, raise_all
@@ -49,11 +50,21 @@ class Records:
         self.approved = np.zeros(rows, dtype=np.bool_)
         self.settled_ms = np.full(rows, NOT_YET, dtype=np.int64)
         self.p = np.full(rows, np.nan)  # as decided on. Empty while the rules decide
+        # EXP-1: the chance of a would-be block to be let through. Empty for all other payments
+        self.chance = np.full(rows, np.nan)
 
     def _tables(self) -> dict[str, NDArray[np.generic]]:
         return {name: one for name, one in vars(self).items() if isinstance(one, np.ndarray)}
 
-    def add(self, name: str, time_ms: int, amount: int, values: Sequence[float], p: float) -> int:
+    def add(
+        self,
+        name: str,
+        time_ms: int,
+        amount: int,
+        values: Sequence[float],
+        p: float,
+        chance: float = np.nan,
+    ) -> int:
         row = self.count
         if row == len(self.ids):
             for table, old in self._tables().items():
@@ -64,6 +75,7 @@ class Records:
         self.ids[row] = name.encode()
         self.time_ms[row], self.amount_paise[row] = time_ms, amount
         self.approved[row], self.settled_ms[row], self.p[row] = False, NOT_YET, p
+        self.chance[row] = chance
         self.count += 1
         return row
 
@@ -168,7 +180,9 @@ class Bank(FeaturePolicy):
         self._how: Learning | None = None
         self._quick: QuickModel | None = None  # the newest model
         self._final: Final = rules.book.last_resort
-        self._p = float("nan")
+        self._p = self._chance = float("nan")
+        self._card = ""
+        self._explorer: Explorer | None = None
         self._values: Sequence[float] = ()
 
     # What FeaturePolicy asks for
@@ -188,10 +202,13 @@ class Bank(FeaturePolicy):
 
     def decide(self, payment: PublicPayment) -> Action:
         self._p, self._final = float("nan"), self._rules_book.book.last_resort
+        self._chance, self._card = float("nan"), payment.card_id
         action = super().decide(payment)
         self._rows.pop()  # the parent would write it to disk
         time_ms, amount = payment.time_ms, payment.amount_paise
-        row = self.records.add(payment.payment_id, time_ms, amount, self._values, self._p)
+        row = self.records.add(
+            payment.payment_id, time_ms, amount, self._values, self._p, self._chance
+        )
         self.actions.append(action)
         if action == "review":
             self._waiting[payment.payment_id] = row, self._final
@@ -206,6 +223,14 @@ class Bank(FeaturePolicy):
             self.store.decline(one, self._now)
         self.records.settle(row, final == "approve", self._now - self._start)
         return final
+
+    def answer(self, name: str, approved: bool, now_ms: int) -> None:
+        """Take an analyst's answer that does not come from the simulator, as in the red team."""
+        row, _ = self._waiting.pop(name)
+        one = self._held.pop(name)
+        if not approved:
+            self.store.decline(one, self._now)
+        self.records.settle(row, approved, now_ms)
 
     def save(self) -> None:
         """Keep nothing on disk. The records are in memory."""
@@ -229,6 +254,12 @@ class Bank(FeaturePolicy):
         self._final = choice.if_unanswered
         if choice.action == "review":
             self._queue.take()
+        elif choice.action == "block" and self._explorer:
+            day = (found.at_ms - self._start) // DAY
+            e, through = self._explorer.consider(settings, self._card, day, self._p, amount)
+            self._chance = float("nan") if e is None else e
+            if through:
+                return "approve"
         return choice.action
 
     # Learning
@@ -240,8 +271,10 @@ class Bank(FeaturePolicy):
         how: Learning,
         first: Model,
         settings: PolicySettings,
+        explorer: Explorer | None = None,
     ) -> None:
         """Let this policy decide from now on, and train again after every `every_ms`."""
+        self._explorer = explorer
         self._how, self._every_ms, self._next_ms = how, every_ms, now_ms + every_ms
         self.models, self.settings = [(now_ms, first)], settings
         self._rule = self._by_model

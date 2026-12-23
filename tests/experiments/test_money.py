@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from engine.decisions.caution import refusals
+from engine.decisions.explore import Explorer, load_explore_config
 from engine.decisions.tune import load_policy_config
 from engine.economics import load_economics
 from engine.features.registry import load_registry
@@ -29,6 +30,7 @@ from experiments.money import (
 )
 from experiments.money_results import LABEL, write_money_results
 from experiments.quick import QuickModel
+from experiments.redteam import attack, without_defence
 from learning.log import DAY
 from learning.recipes import Recipe, TreeParams
 from learning.settings import load_settings
@@ -217,3 +219,25 @@ def test_the_page_is_written_from_what_was_saved(everything: Everything) -> None
     tables = re.findall(r"^\| --- \|", page, flags=re.MULTILINE)
     assert len(tables) >= 8 and page.count(LABEL) >= len(tables)
     assert "simulated" in page and not re.search(r"\bnan\b|\{|\}", page)
+
+
+def test_the_red_team_attacks_a_living_bank(runs: WorldRuns) -> None:
+    settings = runs.settings("D3")
+    found = attack(runs, settings, count=2, tries=60)
+    assert found == attack(runs, settings, count=2, tries=60)
+    assert 0 < sum(found["tries"]) <= 120 and all(type(one) is int for one in found["stolen_paise"])
+    assert without_defence(settings).caution.step == 0 and settings.caution.step > 0
+
+
+def test_exploration_lets_some_blocks_through_and_saves_the_chance(
+    runs: WorldRuns, finished: dict[str, Finished]
+) -> None:
+    explorer = Explorer(load_explore_config(), b"only for this test, not a secret", 10**9)
+    bank = runs.policy("D2", explorer=explorer).bank
+    assert bank is not None and finished["D2"].bank is not None
+    n = bank.records.count
+    covered = ~np.isnan(bank.records.chance[:n])
+    approved = bank.records.approved[:n][covered]
+    assert covered.sum() > 20 and 0 < approved.sum() < covered.sum() / 2
+    assert bank.records.amount_paise[:n][covered].max() <= 500_000
+    assert np.isnan(finished["D2"].bank.records.chance[: finished["D2"].bank.records.count]).all()
