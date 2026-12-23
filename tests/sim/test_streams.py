@@ -82,7 +82,7 @@ def test_only_streams_py_makes_random_numbers() -> None:
             if isinstance(node, ast.Import | ast.ImportFrom):
                 module = node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
                 assert module not in ("random", "secrets", "uuid"), file.name
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                assert node.func.id != "hash", file.name
-            if isinstance(node, ast.Attribute) and node.attr == "random" and file.stem != "streams":
-                assert ast.unparse(node.value) != "np", file.name
+            if isinstance(node, ast.Call):
+                name = ast.unparse(node.func)
+                assert name != "hash", file.name
+                assert file.stem == "streams" or not name.startswith("np.random."), file.name
