@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report seal-test-seeds secrets up down reset itest
+	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report seal-test-seeds secrets up down reset itest parity
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -107,6 +107,13 @@ reset:
 itest:
 	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
 	docker compose --profile test run --build --rm itest
+
+# Replays 50,000 payments through both feature stores and compares every value (FEAT-4).
+parity:
+	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
+	PARITY_PAYMENTS=50000 docker compose --profile test run --build --rm itest \
+		pytest -m integration -p no:cacheprovider -p no:hypothesispytest -s \
+		tests/integration/test_features.py -k same_values
 
 # Scans every commit on every branch. Needs make tools.
 scan-secrets:

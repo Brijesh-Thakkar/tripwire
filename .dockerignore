@@ -2,8 +2,13 @@
 *
 !pyproject.toml
 !uv.lock
+!config
+!engine
+!experiments
+!sim
 !tests
 tests/*
 !tests/__init__.py
+!tests/engine
 !tests/integration
 **/__pycache__

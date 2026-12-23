@@ -20,6 +20,10 @@ ENV PATH=/opt/venv/bin:$PATH \
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY pyproject.toml ./
+COPY config ./config
+COPY sim ./sim
+COPY engine ./engine
+COPY experiments ./experiments
 COPY tests ./tests
 USER 10001:10001
 CMD ["pytest", "-m", "integration", "-p", "no:cacheprovider", "-p", "no:hypothesispytest", "--durations=5", "-v", "tests/integration"]
