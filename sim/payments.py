@@ -6,7 +6,7 @@ from typing import Any, Self
 import numpy as np
 from numpy.typing import ArrayLike
 
-from sim.clock import DAY, HOUR
+from sim.clock import DAY, HOUR, MINUTE
 from sim.people import Card
 from sim.prices import to_price
 from sim.shops import ONLINE, Bools, Floats, Ints, choose
@@ -17,7 +17,7 @@ CHANNELS = ("shop", "web", "app")
 
 # Why a payment exists. It is part of a payment's number and of the names of its streams, so
 # payments from one source never move those from another.
-SHOPPING, LARGE = 0, 1
+SHOPPING, LARGE, SUBSCRIPTION = 0, 1, 2
 SOURCES = ("shopping", "large")
 
 
@@ -47,6 +47,7 @@ class Payments:
     hostel_address: Bools
     travelling: Bools
     first_large: Bools
+    subscription: Bools
 
     def __len__(self) -> int:
         return len(self.card)
@@ -107,6 +108,7 @@ class Planner:
         parts = [self._shopping(card)]
         if card.large_purchase_ms is not None:
             parts.append(self._large_purchase(card, card.large_purchase_ms))
+        parts += self._subscriptions(card)
         planned = Payments.join(parts)
         return planned.where((planned.time_ms >= card.opened_ms) & (planned.time_ms < self._end))
 
@@ -145,6 +147,52 @@ class Planner:
         kind = names.index(settings.categories[rng.integers(len(settings.categories))])
         return self._complete(card, LARGE, np.array([moment]), np.array([kind]), usual)
 
+    def _subscriptions(self, card: Card) -> list[Payments]:
+        """Regular small payments: one shop, one price, one time of day, from the phone."""
+        plans = self._config.subscriptions
+        rng = self._stream(card, "subscriptions")
+        if rng.random() >= plans.share:
+            return []
+        kind = list(self._config.categories).index(plans.category)
+        found = []
+        for number in range(rng.integers(plans.count[0], plans.count[1] + 1)):
+            rng = self._stream(card, f"subscription {number}")
+            every = plans.weekly_days if rng.random() < plans.weekly_share else plans.monthly_days
+            first = max(card.opened_ms, 0) // DAY + int(rng.random() * every)
+            days = np.arange(first, self._config.world.days, every)
+            moment = int(rng.random() * DAY)
+            shop = self._world.finder.find(np.array([kind]), np.array([ONLINE]), rng.random(1))
+            price = plans.prices_paise[rng.integers(len(plans.prices_paise))]
+            channel = APP if rng.random() < self._config.shops.app_share else WEB
+            delay = rng.integers(0, plans.delay_minutes * MINUTE, len(days))
+            times = days * DAY + moment + delay
+            device, replaced = self._phone(card, times)
+            payments = Payments.of(
+                len(days),
+                card=card.number,
+                source=SUBSCRIPTION,
+                session=number,
+                position=np.arange(len(days)),
+                time_ms=times,
+                amount_paise=min(price, card.limit_paise),
+                category=kind,
+                merchant=shop[0],
+                device=device,
+                address=self._world.addresses.home(card),
+                channel=channel,
+                new_phone=replaced,
+                hostel_address=card.hostel is not None,
+                subscription=True,
+            )
+            found.append(payments)
+        return found
+
+    def _phone(self, card: Card, times: Ints) -> tuple[Ints, Bools]:
+        """Return the phone in use at each time, and whether it is the new one."""
+        replaced = times >= (self._end if card.new_phone_ms is None else card.new_phone_ms)
+        devices = self._world.devices
+        return np.where(replaced, devices.new_phone(card), devices.phone(card)), replaced
+
     def _complete(
         self, card: Card, source: int, times: Ints, category: Ints, wanted: Floats | None = None
     ) -> Payments:
@@ -163,8 +211,7 @@ class Planner:
         address = self._addresses(card, source, online, city, away)
 
         devices = self._world.devices
-        replaced = times >= (self._end if card.new_phone_ms is None else card.new_phone_ms)
-        device = np.where(replaced, devices.new_phone(card), devices.phone(card))
+        device, replaced = self._phone(card, times)
         # In shops people always use their phone.
         second = family = np.zeros(count, dtype=np.bool_)
         if card.has_second_device:

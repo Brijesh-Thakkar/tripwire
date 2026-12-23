@@ -2,14 +2,15 @@
 
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, SupportsInt
 
 from sim.config import SimConfig, load_config
 
 
-def close(count: int, total: int, share: float) -> bool:
+def close(count: SupportsInt, total: SupportsInt, share: float) -> bool:
     """Within four standard errors, which chance alone breaks about once in 16,000 times."""
-    return abs(count / total - share) <= 4 * math.sqrt(share * (1 - share) / total)
+    size = int(total)
+    return abs(int(count) / size - share) <= 4 * math.sqrt(share * (1 - share) / size)
 
 
 def small(cards: int, days: int, changes: Mapping[str, Any] | None = None) -> SimConfig:

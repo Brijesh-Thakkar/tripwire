@@ -124,6 +124,7 @@ def test_ranges_must_rise(low: int, high: int) -> None:
         ({"first_large": {"categories": ["boats"]}}, "unknown categories"),
         ({"subscriptions": {"category": "boats"}}, "unknown categories"),
         ({"subscriptions": {"prices_paise": [100_000_001]}}, "every price"),
+        ({"world": {"payments_per_day": 100}}, "subscriptions alone exceed"),
         ({"households": {"size": [1, 4]}}, "at least 2"),
         ({"bursts": {"size": [1, 4]}}, "at least 2"),
         ({"hostels": {"count": 60}}, "more cards than the world has"),

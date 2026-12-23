@@ -200,6 +200,7 @@ class Subscriptions(Settings):
     weekly_share: Share
     weekly_days: Count
     monthly_days: Count
+    delay_minutes: Count
     category: str
     prices_paise: Annotated[tuple[Paise, ...], Field(min_length=1)]
 
@@ -255,9 +256,24 @@ class SimConfig(Settings):
         return sum(k.weight * k.online_share for k in kinds) / sum(k.weight for k in kinds)
 
     @property
+    def subscriptions_per_card_day(self) -> float:
+        """The expected subscription payments of a card on a day when it exists."""
+        plans = self.subscriptions
+        weekly, monthly = plans.weekly_share, 1 - plans.weekly_share
+        rate = weekly / plans.weekly_days + monthly / plans.monthly_days
+        return plans.share * (plans.count[0] + plans.count[1]) / 2 * rate
+
+    @property
+    def subscriptions_per_day(self) -> float:
+        # New cards arrive evenly, so on average they are there for half of the world.
+        present = 1 - self.new_cards.share / 2
+        return self.world.cards * present * self.subscriptions_per_card_day
+
+    @property
     def shipped_share(self) -> float:
         """The expected share of all payments that could go to another city."""
-        return self.online_share
+        regular = self.subscriptions_per_day / self.world.payments_per_day
+        return self.online_share * (1 - regular)
 
     @model_validator(mode="after")
     def _categories(self) -> Self:
@@ -302,6 +318,12 @@ class SimConfig(Settings):
             raise ValueError("festivals must be in order and must not overlap")
         if self.festivals and self.festivals[-1].end_day > self.world.days:
             raise ValueError("festivals must end before the world does")
+        return self
+
+    @model_validator(mode="after")
+    def _volume(self) -> Self:
+        if self.subscriptions_per_day >= self.world.payments_per_day:
+            raise ValueError("subscriptions alone exceed payments_per_day")
         return self
 
     @model_validator(mode="after")

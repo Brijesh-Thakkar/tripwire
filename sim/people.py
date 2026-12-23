@@ -96,7 +96,8 @@ def mean_sessions_per_day(config: SimConfig) -> float:
     busyness = 1 + extra_festival_days / world.days
     # New cards arrive evenly, so on average they are there for half of the world.
     present = 1 - config.new_cards.share / 2
-    return world.payments_per_day / (world.cards * present * busyness)
+    shopping = world.payments_per_day - config.subscriptions_per_day
+    return shopping / (world.cards * present * busyness)
 
 
 def is_chosen(streams: Streams, number: int, trait: str, share: float) -> bool:

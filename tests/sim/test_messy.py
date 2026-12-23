@@ -7,8 +7,15 @@ import numpy as np
 
 from sim.clock import DAY
 from sim.payments import IN_SHOP, Payments
+from sim.shops import Bools
 from sim.world import World
 from tests.sim.worlds import close
+
+
+def online_shopping(payments: Payments) -> Bools:
+    """Subscriptions are left out, because they always charge the phone."""
+    found: Bools = (payments.channel != IN_SHOP) & ~payments.subscription
+    return found
 
 
 def test_second_devices(world: World, payments: Payments) -> None:
@@ -17,7 +24,7 @@ def test_second_devices(world: World, payments: Payments) -> None:
     assert owners[payments.card[payments.second_device]].all()
     # A family has one more device, so count the cards outside families.
     alone = np.array([card.household is None for card in world.cards])
-    online = (owners & alone)[payments.card] & (payments.channel != IN_SHOP)
+    online = (owners & alone)[payments.card] & online_shopping(payments)
     assert close((payments.second_device & online).sum(), online.sum(), 0.35)
     # In a shop the customer pays with a phone.
     assert not payments.second_device[payments.channel == IN_SHOP].any()
@@ -29,7 +36,7 @@ def test_families_share_a_device(world: World, payments: Payments) -> None:
     in_family = household >= 0
     # The last family can add up to three cards more than needed.
     assert 0 <= in_family.sum() - 0.15 * len(in_family) <= 3
-    online = in_family[payments.card] & (payments.channel != IN_SHOP)
+    online = in_family[payments.card] & online_shopping(payments)
     assert close((payments.family_device & online).sum(), online.sum(), 0.35)
     # Each family device serves one family only, and most serve several cards.
     pairs = np.unique(np.stack([payments.device, payments.card])[:, payments.family_device], axis=1)
@@ -149,7 +156,7 @@ def test_the_usual_amount_is_the_middle_of_a_cards_payments(
     assert 0.8 < np.median(ratio) < 1.25
 
 
-def in_festival(world: World, payments: Payments) -> np.ndarray[tuple[int], np.dtype[np.bool_]]:
+def in_festival(world: World, payments: Payments) -> Bools:
     days = [d for f in world.config.festivals for d in range(f.start_day, f.end_day)]
     return np.isin(payments.time_ms // DAY, days)
 
@@ -160,3 +167,30 @@ def test_shipping_to_another_city(world: World, payments: Payments) -> None:
     for days, target in ((festive, 0.20), (~festive, 0.06)):
         assert abs(payments.shipping_differs[days].mean() / target - 1) < 0.10
     assert not payments.shipping_differs[payments.channel == IN_SHOP].any()
+
+
+def test_subscriptions(world: World, payments: Payments) -> None:
+    plans = payments.where(payments.subscription)
+    alive = np.array([not card.is_new for card in world.cards])
+    subscribers = np.unique(plans.card)
+    # Every plan of an old card pays within 30 days, so no subscriber is missed.
+    assert close(alive[subscribers].sum(), alive.sum(), 0.20)
+    names, counts = np.unique(np.stack([plans.card, plans.session]), axis=1, return_counts=True)
+    per_card = np.unique(names[0], return_counts=True)[1]
+    assert set(per_card.tolist()) == {1, 2, 3}
+    old = alive[names[0]]
+    assert close((counts[old] > 10).sum(), old.sum(), 0.25)  # weekly plans pay 17 or 18 times
+
+
+def test_each_subscription_is_regular(world: World, payments: Payments) -> None:
+    plans = payments.where(payments.subscription)
+    prices = world.config.subscriptions.prices_paise
+    for name in np.unique(np.stack([plans.card, plans.session]), axis=1).T[:200]:
+        one = plans.where((plans.card == name[0]) & (plans.session == name[1]))
+        assert len({*one.amount_paise.tolist()}) == len({*one.merchant.tolist()}) == 1
+        assert one.amount_paise[0] in prices
+        gaps = np.diff(np.sort(one.time_ms)) / DAY
+        if len(gaps):
+            every = 7 if gaps[0] < 10 else 30
+            # The charge comes at most 5 minutes later than planned.
+            assert np.abs(gaps - every).max() < 5 / (24 * 60)

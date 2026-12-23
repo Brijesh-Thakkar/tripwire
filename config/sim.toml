@@ -88,12 +88,12 @@ share = 0.12 # new customers arrive evenly during the world
 
 [second_device]
 share = 0.25 # a phone and a laptop or tablet
-use = 0.35   # of these cards' online payments. The phone stays the main device
+use = 0.35   # of these cards' online shopping. The phone stays the main device
 
 [households]
 share = 0.15  # of cards share a family device
 size = [2, 4] # cards in a family
-use = 0.35    # of these cards' online payments use the family device
+use = 0.35    # of these cards' online shopping uses the family device
 
 [new_phone]
 share = 0.10 # of cards change phone in 120 days, about one phone every three years
@@ -123,6 +123,7 @@ count = [1, 3]      # for each of those cards
 weekly_share = 0.25 # monthly plans are more common
 weekly_days = 7
 monthly_days = 30   # a fixed month keeps the rhythm regular
+delay_minutes = 5   # shops charge in batches, so the minute varies a little
 category = "digital"
 prices_paise = [4_900, 9_900, 14_900, 19_900, 29_900, 49_900] # usual price points
 
