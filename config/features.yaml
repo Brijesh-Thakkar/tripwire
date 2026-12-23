@@ -17,6 +17,7 @@ settings:
   event_cap: 500           # FEAT-7: payments remembered for each card, device and address
   keep: 30d                # and for how long: the 30-day habit needs it
   answer_keep: 1d          # a payment sent again within this time gets its first answer (FEAT-3)
+  expire_grace: 1d         # Valkey deletes a key this long after it stopped counting
   utc_offset_minutes: 330  # India, which has no daylight saving
   new_card_days: 30        # a new card is one that is younger than its first monthly bill
   tiny_paise: 5000         # under 50 rupees: the usual size of a card test

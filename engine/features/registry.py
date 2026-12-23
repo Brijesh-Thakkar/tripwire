@@ -73,6 +73,7 @@ class Settings(Strict):
     event_cap: Annotated[int, Field(ge=1, le=500)]
     keep: Duration
     answer_keep: Duration
+    expire_grace: Duration
     utc_offset_minutes: Annotated[int, Field(ge=-720, le=840)]
     new_card_days: Count
     tiny_paise: Count
