@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
 from engine.features.values import DAY, HOUR, MINUTE, Kind, Missing, Value, write
+from engine.strict import Strict
 
 FEATURES = Path(__file__).resolve().parents[2] / "config" / "features.yaml"
 UNITS = {"m": MINUTE, "h": HOUR, "d": DAY}
@@ -56,10 +57,6 @@ def allowed_name(name: str) -> str:
 Duration = Annotated[int, BeforeValidator(milliseconds)]
 Count = Annotated[int, Field(ge=1)]
 Names = Annotated[tuple[str, ...], Field(min_length=1, strict=False)]
-
-
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
 class Hubs(Strict):
