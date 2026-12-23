@@ -30,7 +30,7 @@ types:
 	uv run --locked mypy
 
 test:
-	uv run --locked pytest --cov
+	uv run --locked pytest --cov --numprocesses 4 --dist loadfile
 	uv run --locked coverage report --include='sim/*' --fail-under=90 --format=total
 
 # The Worker's runtime types. Lint and type checks both read them.
