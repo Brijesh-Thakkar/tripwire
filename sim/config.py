@@ -347,6 +347,12 @@ class Labels(Settings):
         return self
 
 
+class TestWorlds(Settings):
+    __test__ = False  # not a pytest class
+
+    vary: Annotated[float, Field(ge=0, lt=1)]
+
+
 class Accept(Settings):
     payments_per_day: PositiveRange
     median_paise: PaiseRange
@@ -382,6 +388,7 @@ class SimConfig(Settings):
     fraud: Fraud
     labels: Labels
     reactions: Reactions
+    test_worlds: TestWorlds
     accept: Accept
 
     @property

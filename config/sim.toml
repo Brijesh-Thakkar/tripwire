@@ -252,3 +252,6 @@ retry_minutes = 10       # at most
 blocks_to_stop = 3       # refusals that make a customer put the card away
 blocks_within_days = 7
 stop_days = 14
+
+[test_worlds]
+vary = 0.30 # SIM-7: fraud rate, attack mix and genuine noise differ by up to this share
