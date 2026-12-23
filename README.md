@@ -6,11 +6,11 @@ All payments are simulated. No real payments, cards or people are involved.
 
 ## Status
 
-Early build. The simulator is complete: genuine customers, eight fraud types, reactions to decisions, late labels and true costs. The 65 live features are complete, in memory and in Valkey, with proof that both give the same values. The rules, the models and the API are not built yet.
+Early build. The simulator is complete: genuine customers, eight fraud types, reactions to decisions, late labels and true costs. The 65 live features are complete, in memory and in Valkey, with proof that both give the same values. The tuned rules, logistic regression, XGBoost, calibration, late labels, reasons and model bundles are built, and compared on the development worlds. The cost rule and the API are not built yet.
 
 ## Results
 
-Not measured yet.
+The headline results are not measured yet: they come from 20 sealed test worlds. [Results on the development worlds](docs/results-dev.md) are simulated and optimistic, because the settings were chosen on the same worlds.
 
 ## Develop
 
@@ -25,6 +25,7 @@ make check  # lint, types, tests, web build and smoke test
 make sim-report       # run one full simulated world and write out/sim-report.md
 make giveaway         # check that six worlds do not give fraud away, in about 5 minutes
 make feature-report   # describe every feature on one full simulated world, in about 4 minutes
+make train-dev        # tune, train and compare every model on six worlds, in about an hour
 make seal-test-seeds  # once, by the owner: make the secret test seeds and print their SHA-256
 
 make scan-secrets    # gitleaks on the full git history
@@ -61,6 +62,7 @@ make reset  # stop, and delete the data after you confirm
 - [Product spec](docs/PRD.md)
 - [Simulator spec](docs/simulator-spec.md), its [changes](docs/simulator-changes.md) and the [evidence for gate G1](docs/g1-evidence.md)
 - [Features](config/features.yaml), [why there are two stores](docs/decisions/0007-features-computed-twice.md) and the [evidence for gate G2](docs/g2-evidence.md)
+- [Model card](docs/model-card.md) (draft), [results on the development worlds](docs/results-dev.md) and [the choices about models](docs/decisions/0008-models-and-late-labels.md)
 - [Security policy](SECURITY.md) and [evidence](docs/security-evidence.md)
 
 ## Licences
