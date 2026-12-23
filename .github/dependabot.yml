@@ -20,6 +20,10 @@ updates:
       default-days: 7
     commit-message:
       prefix: chore
+    ignore:
+      # The types must match Node 22, the version in .node-version. Raise both together.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
@@ -43,6 +47,8 @@ updates:
       # The Python version is set in pyproject.toml and .python-version. Change them together.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
+      # Nothing updates the uv version that CI gives setup-uv, so raise both by hand, together.
+      - dependency-name: astral-sh/uv
 
   # compose.yaml
   - package-ecosystem: docker-compose

@@ -1,0 +1,28 @@
+# A tiny world for tests and pull requests (TEST-10): 200 cards for 10 days.
+# Only what differs from config/sim.toml. Its rates are noisy, because it has few cards.
+
+[world]
+days = 10
+cards = 200
+merchants = 60
+payments_per_day = 133 # as many for each card as in the full world
+
+[network]
+mobile_addresses = 24 # two for each city
+
+[[festivals]]
+start_day = 2
+days = 1
+factor = 2.0
+
+[[festivals]]
+start_day = 7
+days = 1
+factor = 2.0
+
+[hostels]
+count = 1
+size = [12, 20]
+
+[travel]
+days = [2, 4] # a longer trip would fill the world

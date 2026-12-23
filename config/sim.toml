@@ -1,0 +1,144 @@
+# The payment simulator's settings. EVERY VALUE HERE IS AN ASSUMPTION, not a measurement.
+# The reason stands beside each one. A world can override any of them (sim/config.py).
+#
+# Money is in whole paise (100 paise = 1 rupee). "share" is a fraction from 0 to 1.
+# "weight" is relative: weights are divided by their sum. Pairs such as [2, 4] are [lowest, highest].
+
+[world]
+days = 120               # PRD section 4: 60 days to learn from, then 60 to score
+cards = 12_000           # PRD section 4
+merchants = 1_500        # PRD section 4
+payments_per_day = 8_000 # PRD section 4: the mean that activity is set to reach
+start_weekday = 0        # day 0 is a Monday, so weeks are easy to read
+
+[cities]
+tiers = [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3]           # 12 cities keep several shops of each kind in each
+weights = [16, 13, 11, 8, 8, 7, 7, 6, 6, 6, 6, 6]      # larger cities have more customers
+tier_amount_factors = { 1 = 1.08, 2 = 1.0, 3 = 0.93 } # a small price difference, not a give-away
+
+[customers]
+age_bands = ["18-25", "26-35", "36-50", "51+"] # broad bands are enough for fairness checks
+age_weights = [22, 34, 29, 15]                 # card users are mostly of working age
+age_amount_factors = [0.92, 1.0, 1.06, 1.0]    # a small effect, not a give-away
+email_domains = 40                             # a few large providers and many small ones
+email_popularity = 1.3                         # domain k has weight 1 / k^1.3, so a few dominate
+existing_card_mean_days = 900                  # cards are replaced every few years
+existing_card_max_days = 3_650                 # no card is older than ten years
+
+[activity]
+sigma = 1.2            # very uneven: the median card pays about half as often as the mean card
+max_per_day = 20.0     # one person rarely shops more often than this
+hour_shift_hours = 1.0 # standard deviation of early and late risers
+# Shopping sessions by hour, Indian time: quiet nights, a lunch rise and an evening peak.
+hour_weights = [
+    10, 6, 4, 3, 3, 6, 14, 26, 40, 52, 62, 68,
+    72, 70, 62, 58, 60, 68, 80, 92, 94, 78, 48, 24,
+]
+weekday_weights = [0.94, 0.93, 0.95, 0.97, 1.05, 1.14, 1.02] # Monday first: weekends are busier
+
+[amounts]
+min_paise = 1              # API-1
+max_paise = 100_000_000    # API-1: 10,00,000 rupees
+customer_sigma = 0.45      # some customers spend twice as much as others on the same things
+merchant_sigma = 0.30      # shops in one category differ in price
+limit_times_usual = 150    # the median card limit, as a multiple of the card's usual amount
+limit_sigma = 0.5          # banks give similar customers different limits
+limit_min_times_usual = 60 # leaves room for a first large purchase
+over_limit = [0.3, 0.95]   # a wish above the limit becomes a payment at this share of it, never at it
+limit_step_paise = 100_000 # limits are set in steps of 1,000 rupees
+# Round prices are multiples of a step that grows with the price: [below this price, step].
+round_steps = [[10_000, 500], [100_000, 1_000], [1_000_000, 10_000], [100_000_001, 50_000]]
+
+[shops]
+popularity_sigma = 1.2 # a few shops take most of the payments
+favourites = 4         # shops a customer returns to, for each category
+favourite_share = 0.70 # most payments go to a shop the customer knows
+app_share = 0.65       # of online payments. The rest use a web page
+
+# weight: share of payments. shop_weight: share of merchants. sigma: spread of the log amount.
+# rounding: weights of prices ending in 9, round prices and exact paise.
+[categories]
+grocery = { weight = 24, shop_weight = 20, median_paise = 65_000, sigma = 0.75, online_share = 0.45, rounding = [15, 20, 65] }     # frequent baskets, billed to the paisa
+food = { weight = 20, shop_weight = 22, median_paise = 42_000, sigma = 0.65, online_share = 0.60, rounding = [30, 25, 45] }        # meals and delivery
+fuel = { weight = 9, shop_weight = 7, median_paise = 90_000, sigma = 0.60, online_share = 0.05, rounding = [2, 83, 15] }           # people ask for a round sum
+fashion = { weight = 11, shop_weight = 14, median_paise = 145_000, sigma = 0.70, online_share = 0.65, rounding = [75, 15, 10] }    # price tags end in 9
+electronics = { weight = 4, shop_weight = 6, median_paise = 450_000, sigma = 1.10, online_share = 0.70, rounding = [75, 15, 10] }  # cables and laptops, so a long tail
+travel = { weight = 6, shop_weight = 5, median_paise = 180_000, sigma = 1.10, online_share = 0.85, rounding = [15, 20, 65] }       # local rides and long trips
+health = { weight = 7, shop_weight = 10, median_paise = 60_000, sigma = 0.85, online_share = 0.35, rounding = [10, 30, 60] }       # medicines and doctors
+recharge = { weight = 9, shop_weight = 4, median_paise = 17_000, sigma = 0.90, online_share = 0.95, rounding = [55, 35, 10] }      # phone top-ups, some very small
+digital = { weight = 5, shop_weight = 5, median_paise = 8_000, sigma = 1.05, online_share = 1.0, rounding = [70, 20, 10] }        # apps and games, often tiny
+home = { weight = 5, shop_weight = 7, median_paise = 160_000, sigma = 0.95, online_share = 0.55, rounding = [50, 30, 20] }         # small repairs and furniture
+
+[network]
+mobile_addresses = 300 # mobile networks put many customers behind each address
+home_share = 0.70      # of online payments. The rest use a mobile network, like all payments in shops
+
+[[festivals]] # one in each half, so both the learning and the scoring days have one
+start_day = 32
+days = 6    # a festival week, with its shopping
+factor = 2.0 # sales roughly double volume
+
+[[festivals]]
+start_day = 88
+days = 6
+factor = 2.0
+
+[new_cards]
+share = 0.12 # new customers arrive evenly during the world
+
+[second_device]
+share = 0.25 # a phone and a laptop or tablet
+use = 0.35   # of these cards' online shopping. The phone stays the main device
+
+[households]
+share = 0.15  # of cards share a family device
+size = [2, 4] # cards in a family
+use = 0.35    # of these cards' online shopping uses the family device
+
+[new_phone]
+share = 0.10 # of cards change phone in 120 days, about one phone every three years
+
+[hostels]
+count = 6        # enough for a few in each half of any split by hostel
+size = [60, 200] # cards behind one address
+
+[travel]
+share = 0.08          # of cards make one trip
+days = [2, 10]        # from a weekend to a long holiday
+amount_factor = 1.6   # hotels, meals out and gifts
+activity_factor = 1.5 # travellers pay more often
+
+[first_large]
+share = 0.05                                    # of cards buy one large thing
+times_usual = [10, 40]                          # against the card's usual amount
+categories = ["electronics", "travel", "home"] # where large purchases happen
+
+[shipping] # shares of ALL payments. Only online payments can differ, so their rate is higher
+differs_share = 0.06          # gifts and deliveries to family
+festival_differs_share = 0.20 # many more gifts
+
+[subscriptions]
+share = 0.20        # of cards
+count = [1, 3]      # for each of those cards
+weekly_share = 0.25 # monthly plans are more common
+weekly_days = 7
+monthly_days = 30   # a fixed month keeps the rhythm regular
+delay_minutes = 5   # shops charge in batches, so the minute varies a little
+category = "digital"
+prices_paise = [4_900, 9_900, 14_900, 19_900, 29_900, 49_900] # usual price points
+
+[bursts]
+share = 0.03 # of shopping sessions
+size = [2, 5] # payments in the session
+minutes = 10 # they all fall within this time
+
+[card_checks]
+share = 0.015             # of shopping payments: an online shop checks a card new to it
+prices_paise = [100, 200] # one or two rupees
+
+[accept] # what the report accepts. A miss is flagged, never hidden by widening these
+payments_per_day = [7_200, 8_800]
+median_paise = [50_000, 100_000]
+small_paise = 5_000        # "small" means under 50 rupees
+small_share = [0.04, 0.06]
+relative_miss = 0.10       # "about": a measured rate within a tenth of its target

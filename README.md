@@ -6,7 +6,7 @@ All payments are simulated. No real payments, cards or people are involved.
 
 ## Status
 
-Early build.
+Early build. The simulator can plan genuine payments. Fraud, the engine and the models are not built yet.
 
 ## Results
 
@@ -21,6 +21,8 @@ make setup  # install the locked Python and Node packages
 make tools  # install gitleaks, which the pre-commit hook needs
 git config core.hooksPath .githooks  # turn the hook on, once for each clone
 make check  # lint, types, tests, web build and smoke test
+
+make sim-report  # build one full simulated world and write out/sim-report.md
 
 make scan-secrets    # gitleaks on the full git history
 make scan-workflows  # zizmor on the GitHub workflows
@@ -52,6 +54,7 @@ make reset  # stop, and delete the data after you confirm
 ## Documentation
 
 - [Product spec](docs/PRD.md)
+- [Simulator spec](docs/simulator-spec.md), a draft
 - [Security policy](SECURITY.md) and [evidence](docs/security-evidence.md)
 
 ## Licences

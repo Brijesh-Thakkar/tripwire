@@ -7,7 +7,10 @@ requires-python = "==3.13.*"
 license = "Apache-2.0"
 dependencies = [
     "confluent-kafka>=2.16.2",
+    "numpy>=2.5.5",
+    "polars>=2.2.0",
     "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
     "redis>=8.2.1",
 ]
 
