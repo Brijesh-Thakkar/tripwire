@@ -106,7 +106,9 @@ class Pieces:
                     raise RuntimeError(f"{name} failed with exit code {process.exitcode}")
                 done = total - len(waiting) - len(processes)
                 seconds = time.monotonic() - started
-                self._note(f"  {name} done in {seconds:,.0f} s ({done} of {total})")
+                left = (time.monotonic() - begin) / done * (total - done) / 60
+                more = f", about {left:,.0f} min left" if total > done else ""
+                self._note(f"  {name} done in {seconds:,.0f} s ({done} of {total}{more})")
             if waiting and len(processes) < self._most:
                 growth = sum(
                     max(one.megabytes - used_megabytes(processes[name].pid or 0), 0)
