@@ -1,5 +1,6 @@
 """The label job uses only reports that have arrived (ML-4), worked out by hand."""
 
+import numpy as np
 import pytest
 
 from engine.features.registry import load_registry
@@ -52,6 +53,39 @@ def test_only_cards_of_the_last_30_days_count() -> None:
     assert one.device_shares(30 * DAY + 3 * HOUR) == {}
 
 
+def by_hand(paid: list[tuple[int, int, int]], known: set[int], now: int) -> dict[str, float]:
+    """The same share, by looking through every device and every payment."""
+    recent = [(card, device) for at, card, device in paid if now - 30 * DAY < at]
+    bad = {
+        card for number, (at, card, _) in enumerate(paid) if number in known and at > now - 90 * DAY
+    }
+    found = {}
+    for device in {device for _, device in recent}:
+        cards = {card for card, other in recent if other == device}
+        if cards & bad:
+            found[token("dev", device)] = len(cards & bad) / len(cards)
+    return found
+
+
+def test_the_share_agrees_with_a_search_through_everything() -> None:
+    rng = np.random.default_rng(8)
+    one, paid, known = RiskJob(load_registry()), list[tuple[int, int, int]](), set[int]()
+    filled = 0
+    for day in range(200):
+        for _ in range(5):
+            card, device = int(rng.integers(40)), int(rng.integers(25))
+            one.paid(payment(len(paid), card=card, device=device), day * DAY)
+            paid.append((day * DAY, card, device))
+        if rng.random() < 0.3:
+            number = len(paid) - 1 - int(rng.integers(min(len(paid), 100)))
+            one.reported([report(number, day * DAY)])
+            known.add(number)
+        shares = one.device_shares(day * DAY + HOUR)
+        assert shares == by_hand(paid, known, day * DAY + HOUR)
+        filled += bool(shares)
+    assert filled > 100
+
+
 def test_a_small_merchant_stays_near_the_average() -> None:
     one = RiskJob(load_registry())
     for number in range(800):
@@ -72,6 +106,6 @@ def test_old_payments_are_forgotten() -> None:
     assert set(one.merchant_rates(90 * DAY - 1)) == {MERCHANT}
     assert one.merchant_rates(90 * DAY + 3 * HOUR) == {}
     assert one.device_shares(90 * DAY + 3 * HOUR) == {}
-    assert not one._payments and not one._fraud and not one._last_used
+    assert not one._payments and not one._fraud and not one._last_used and not one._devices
     one.reported([report(0, 91 * DAY)])  # a report about a forgotten payment
     assert one.device_shares(91 * DAY) == {}

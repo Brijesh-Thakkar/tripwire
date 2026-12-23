@@ -38,6 +38,7 @@ class RiskJob:
         self._waiting: list[FraudReport] = []
         self._fraud: dict[str, int] = {}  # reported payments, and when the bank learned it
         self._last_used: dict[str, dict[str, int]] = {}  # device -> card -> latest payment
+        self._devices: dict[str, set[str]] = {}  # card -> its devices, the same pairs
 
     def paid(self, payment: Payment, at_ms: int) -> None:
         """Remember one payment. Payments come in order of time."""
@@ -45,6 +46,7 @@ class RiskJob:
             at_ms, payment.card_id, payment.device_id, payment.merchant_id
         )
         self._last_used.setdefault(payment.device_id, {})[payment.card_id] = at_ms
+        self._devices.setdefault(payment.card_id, set()).add(payment.device_id)
 
     def reported(self, reports: Iterable[FraudReport]) -> None:
         """Add new reports, in the order in which they were learned."""
@@ -59,9 +61,8 @@ class RiskJob:
         payments, old = self._payments, now_ms - self._device_window
         cards = {payments[name].card_id for name in self._fraud}
         shares = {}
-        for device, used in self._last_used.items():
-            if cards.isdisjoint(used):
-                continue
+        for device in {device for card in cards for device in self._devices.get(card, ())}:
+            used = self._last_used[device]
             recent = {card for card, at in used.items() if at > old}
             if found := len(recent & cards):
                 shares[device] = found / len(recent)
@@ -113,5 +114,8 @@ class RiskJob:
             used = self._last_used.get(past.device_id, {})
             if used.get(past.card_id, now_ms) <= old:
                 del used[past.card_id]
+                self._devices[past.card_id].discard(past.device_id)
+                if not self._devices[past.card_id]:
+                    del self._devices[past.card_id]
                 if not used:
                     del self._last_used[past.device_id]
