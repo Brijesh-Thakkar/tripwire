@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import polars as pl
 import pytest
 
 from engine.decisions.caution import refusals
@@ -28,6 +29,7 @@ from experiments.money import (
     loop,
     money,
     periods,
+    plain_text,
 )
 from experiments.money_tables import rescored
 from experiments.quick import QuickModel
@@ -36,8 +38,10 @@ from learning.log import DAY
 from learning.recipes import LineParams, Recipe, TreeParams
 from learning.settings import load_settings
 from sim import economics as simulator
+from sim.loop import run_world
 from sim.policy import Action, KnownLabels
 from sim.records import PublicPayment
+from sim.scorer import Scorer
 from tests.experiments.worlds import REGISTRY, hand_rules
 from tests.sim.worlds import small
 
@@ -69,6 +73,33 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> WorldRuns:
     return WorldRuns(
         CONFIG, 3, load_registry(), hand_rules(), HOW, PRICES, tmp_path_factory.mktemp("money")
     )
+
+
+class ByName:
+    """Uses every action, and depends only on the payment."""
+
+    def new_minute(self, now_ms: int, known_labels: KnownLabels) -> None:
+        pass
+
+    def decide(self, payment: PublicPayment) -> Action:
+        actions: tuple[Action, ...] = ("approve", "approve", "block", "review")
+        return actions[ord(payment.payment_id[-1]) % 4]
+
+    def fallback(self, payment: PublicPayment) -> Action:
+        return "block"
+
+
+def test_names_as_plain_text_change_nothing(runs: WorldRuns) -> None:
+    plans = runs.plan, plain_text(runs.plan)
+    assert plans[0].public.schema != plans[1].public.schema
+    found = []
+    for plan in plans:
+        scorer = Scorer(PRICES, FIRST)
+        run = run_world(plan, runs.playback(ByName), PRICES, scorer)
+        payments = run.payments.with_columns(pl.col(pl.Enum).cast(pl.String))
+        labels = run.labels.known_at(2**62)
+        found.append((payments.rows(), run.outcomes.rows(), labels, scorer.score, kinds_of(scorer)))
+    assert found[0] == found[1]
 
 
 Everything = tuple[dict[str, Any], dict[str, Finished]]
