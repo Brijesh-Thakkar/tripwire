@@ -10,7 +10,9 @@ from engine.features.registry import Registry
 from engine.strict import Strict
 from learning.settings import MAX_DEPTH, Between, Settings
 
-Method = Literal["L0", "L1", "L2"]
+# L0, L1 and L2 are the methods of the PRD. LC trains like L0, and corrects its calibration for the
+# delay and for what analysts refused. "L0-delay" is the step between the two.
+Method = Literal["L0", "L1", "L2", "L0-delay", "LC"]
 
 
 class TreeParams(Strict):

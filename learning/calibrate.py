@@ -4,22 +4,79 @@ The newest payments have the fewest reports: a fraud from last week is often not
 looks genuine. So a reported fraud counts as 1 / (share of reports that arrive by its age), and
 not as 1. On average that is the true number of frauds. It can be more than 1, and both ways of
 fitting below only need averages. This corrects the calibration, not the training data.
+
+What an analyst refused never gets a report. Leaving it out while the released payments stay would
+remove mostly fraud from the riskiest payments. So LC adds those payments, each as the estimated
+share of refusals that are really fraud. They keep their source, and never enter a training set
+(LAB-3).
 """
+
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import minimize
 from sklearn.isotonic import IsotonicRegression
 
+from engine.economics import Economics, fraud_share_of_refusals
 from engine.scoring.calibration import Beta, Floats, Isotonic, Platt
-from learning.delay import ReportDelay
-from learning.log import Bools, Ints
-from learning.settings import CalibrationKind
+from learning.delay import ReportDelay, estimate_delay
+from learning.log import DAY, Bools, Ints, Log
+from learning.settings import Calibration, CalibrationKind
+from learning.training_set import reported_fraud
+
+IGNORE_DELAY = ReportDelay(np.array([1.0, 1.0]))
 
 
 def targets(is_reported: Bools, age_ms: Ints, delay: ReportDelay) -> Floats:
     """Return the expected number of frauds that each payment stands for."""
     result: Floats = np.where(is_reported, 1 / delay.share(age_ms), 0.0)
     return result
+
+
+@dataclass(frozen=True)
+class CalibrationSet:
+    """The newest payments, and how many frauds each stands for as far as the bank can tell."""
+
+    row: Ints  # places in the log, in order of time
+    target: Floats
+    by_analyst: Bools  # refused by an analyst. All others were approved
+
+
+def analyst_refusals(log: Log, cut_off_ms: int, since_ms: int) -> tuple[Bools, int]:
+    """Return which payments made since then analysts had refused, and how many they had seen."""
+    labels = log.labels
+    known = labels.by_analyst & (labels.known_ms <= cut_off_ms)
+    known &= log.time_ms[labels.row] >= since_ms
+    refused = np.zeros(len(log.ids), dtype=np.bool_)
+    refused[labels.row[known & labels.is_fraud]] = True
+    return refused, int(np.count_nonzero(known))
+
+
+def calibration_set(
+    log: Log,
+    cut_off_ms: int,
+    choice: Calibration,
+    economics: Economics,
+    *,
+    correct_delay: bool,
+    add_refusals: bool,
+) -> CalibrationSet:
+    """Return the payments of the newest days, with what was known about them at the cut-off."""
+    age, since = cut_off_ms - log.time_ms, cut_off_ms - choice.days * DAY
+    recent = (log.time_ms >= since) & (age >= choice.youngest_days * DAY)
+    recent &= log.settled_ms <= cut_off_ms
+    refused = np.zeros(len(log.ids), dtype=np.bool_)
+    share = 0.0
+    if add_refusals:
+        refused, reviews = analyst_refusals(log, cut_off_ms, since)
+        q, w = economics.analyst_misses, economics.analyst_false_alarms
+        share = fraud_share_of_refusals(reviews, int(refused.sum()), q, w)
+        refused &= ~log.approved
+    row = np.flatnonzero(recent & (log.approved | refused))
+    delay = estimate_delay(log, cut_off_ms) if correct_delay else IGNORE_DELAY
+    target = targets(reported_fraud(log, cut_off_ms)[row], age[row], delay)
+    by_analyst: Bools = refused[row]
+    return CalibrationSet(row, np.where(by_analyst, share, target), by_analyst)
 
 
 def _fit_sigmoid(inputs: Floats, target: Floats, start: list[float]) -> list[float]:

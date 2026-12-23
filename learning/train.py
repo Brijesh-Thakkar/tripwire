@@ -3,26 +3,29 @@
 The newest days are kept for the calibration, which must be later than the fit (ML-2). So at a
 cut-off T the trees learn from payments before T - 14 days, with the labels known at T.
 
-L2, the main method, trains two models and averages them: one learns from the customers' reports
-under the rule of L1, and one from the analysts' verdicts (Dal Pozzolo et al. 2017).
+LC, the main method, trains one model on the set of L0: every approved payment, with the reports
+known at T. Its calibration makes up for late reports and for what analysts refused.
+
+L2 trains two models and averages them: one learns from the customers' reports under the rule of
+L1, and one from the analysts' verdicts (Dal Pozzolo et al. 2017). It was the main method until
+the development worlds spoke against it (docs/tuning-log.md).
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-import numpy as np
 import xgboost as xgb
 
+from engine.economics import Economics, load_economics
 from engine.features.registry import Registry
 from engine.scoring.calibration import Beta, Floats, Isotonic, Platt
 from engine.scoring.model import Inputs, Model, Part
-from learning.calibrate import fit_calibration, targets
-from learning.delay import ReportDelay, estimate_delay
+from learning.calibrate import calibration_set, fit_calibration
 from learning.log import DAY, Log
 from learning.logistic import LinearModel, LinearPart, fit_line
 from learning.recipes import LineParams, Recipe, TreeParams
 from learning.settings import CalibrationKind, Settings
-from learning.training_set import TrainingSet, reported_fraud, reports_set, verdicts_set
+from learning.training_set import TrainingSet, reports_set, verdicts_set
 
 Calibrations = Mapping[CalibrationKind, Platt | Beta | Isotonic]
 UNCALIBRATED = Platt(slope=1.0, shift=0.0)
@@ -58,7 +61,7 @@ def _sets(log: Log, recipe: Recipe, cut_off_ms: int, settings: Settings) -> list
         recipe.features,
         cut_off_ms,
         until,
-        "L0" if recipe.method == "L0" else "L1",
+        "L1" if recipe.method in ("L1", "L2") else "L0",
         settings.labels.mature_days,
         recipe.params.sample_rate,
         settings.seed,
@@ -146,26 +149,32 @@ def _calibrate(
     recipe: Recipe,
     cut_off_ms: int,
     settings: Settings,
+    economics: Economics,
 ) -> Calibrations:
-    choice = settings.calibration
-    age = cut_off_ms - log.time_ms
-    rows = np.flatnonzero(
-        log.approved
-        & (log.settled_ms <= cut_off_ms)
-        & (age <= choice.days * DAY)
-        & (age >= choice.youngest_days * DAY)
-    )
-    raw = model.raw(log.values[rows][:, log.columns(recipe.features)])
     # L0 ignores the delay everywhere, so that its whole cost shows (LAB-4).
-    ignore = ReportDelay(np.array([1.0, 1.0]))
-    delay = ignore if recipe.method == "L0" else estimate_delay(log, cut_off_ms)
-    target = targets(reported_fraud(log, cut_off_ms)[rows], age[rows], delay)
-    return {kind: fit_calibration(kind, raw, target) for kind in choice.methods}
+    chosen = calibration_set(
+        log,
+        cut_off_ms,
+        settings.calibration,
+        economics,
+        correct_delay=recipe.method != "L0",
+        add_refusals=recipe.method == "LC",
+    )
+    raw = model.raw(log.values[chosen.row][:, log.columns(recipe.features)])
+    return {
+        kind: fit_calibration(kind, raw, chosen.target) for kind in settings.calibration.methods
+    }
 
 
 def train(
-    log: Log, recipe: Recipe, cut_off_ms: int, registry: Registry, settings: Settings
+    log: Log,
+    recipe: Recipe,
+    cut_off_ms: int,
+    registry: Registry,
+    settings: Settings,
+    economics: Economics | None = None,
 ) -> Trained:
+    """Train one model. `economics` says how often analysts are wrong, and is read by default."""
     sets = _sets(log, recipe, cut_off_ms, settings)
     model: Model | LinearModel
     if isinstance(recipe.params, TreeParams):
@@ -177,5 +186,7 @@ def train(
         model = Model(inputs, parts, UNCALIBRATED)
     else:
         model = LinearModel(tuple(_draw_line(log, s, recipe, registry, settings) for s in sets))
-    calibrations = _calibrate(log, model, recipe, cut_off_ms, settings)
+    calibrations = _calibrate(
+        log, model, recipe, cut_off_ms, settings, economics or load_economics()
+    )
     return Trained(recipe, cut_off_ms, tuple(sets), model, calibrations)

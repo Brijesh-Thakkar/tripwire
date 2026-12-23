@@ -102,6 +102,19 @@ def test_ignoring_the_delay_predicts_too_little_fraud() -> None:
     assert predicted[0] < 0.85 * predicted[1]
 
 
+def test_lc_trains_like_l0_and_only_calibrates_in_another_way() -> None:
+    start, stop = future()
+    wrong, middle, main = (fit(method=method) for method in ("L0", "L0-delay", "LC"))
+    assert wrong.data_sha256 == middle.data_sha256 == main.data_sha256
+    raw = main.raw(LOG, start, stop)
+    assert np.array_equal(raw, wrong.raw(LOG, start, stop))
+    # No analyst's refusal is in the training set (LAB-3).
+    assert [one.source for one in main.sets] == ["reports"]
+    assert LOG.approved[main.sets[0].row].all()
+    predicted = [one.calibrations["platt"].apply(raw).sum() for one in (wrong, middle, main)]
+    assert predicted[0] < predicted[1] < predicted[2]
+
+
 def test_a_feature_with_a_certain_direction_never_lowers_the_risk(trained: Trained) -> None:
     rows = np.repeat(LOG.values[-200:], 12, axis=0)
     names = every_feature(REGISTRY)
