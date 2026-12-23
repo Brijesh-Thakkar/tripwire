@@ -204,6 +204,11 @@ def test_other_prices_change_the_costs_but_not_the_rules(
     before = rescored(old, PRICES, PRICES)
     assert abs(before - old["cost_paise"]) <= old["genuine"]["count"]
     assert rescored(old, PRICES, prices) > before
+    # Nor does D1, once its cut-off is set. A new run at these prices says the same.
+    again = money(other.policy("D1", runs.settings("D1")).score)
+    first = money(finished["D1"].score)
+    assert abs(rescored(first, PRICES, prices) - again["cost_paise"]) <= first["genuine"]["count"]
+    assert again["genuine"] == first["genuine"] and again["by_type"] == first["by_type"]
     with pytest.raises(ValueError, match="review slots"):
         runs.at_prices(how, prices.model_copy(update={"reviews_per_day": 0}))
 

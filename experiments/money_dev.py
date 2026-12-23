@@ -5,7 +5,7 @@ numbers of review slots (DEC-6). Finished jobs stay in out/money-dev/, so a stop
 """
 
 import argparse
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -28,21 +28,21 @@ from experiments.world_job import (
     whole_world,
 )
 from learning.settings import load_settings
+from sim import economics as simulator
 from sim.config import SimConfig, load_seeds, load_world
 
 OUT = REPO / "out" / "money-dev"
 SENSITIVE_WORLDS = 3  # the first of the development worlds, to stay under 45 minutes
-# DEC-6. One value changes at a time. The default of each is one of the main runs.
+# DEC-6. One value changes at a time, to both ends of its range. The main runs have the default.
+# Left out to save time: a loss share of 0.75, an annoyance of 500 rupees, and 10 slots.
 PRICES: tuple[tuple[str, float], ...] = (
     ("loss_share", 0.5),
-    ("loss_share", 0.75),
     ("annoyance_paise", 5_000),
-    ("annoyance_paise", 50_000),
     ("annoyance_paise", 100_000),
     ("lost_income_share", 0.01),
     ("lost_income_share", 0.05),
 )
-SLOTS = (0, 10, 100)
+SLOTS = (0, 100)
 
 
 def money_world(config: SimConfig, seed: int, out: Path) -> None:
@@ -58,7 +58,10 @@ def red_world(config: SimConfig, seed: int, out: Path) -> None:
 
 
 def short(done: Finished) -> dict[str, Any]:
-    found = money(done.score)
+    return briefly(money(done.score))
+
+
+def briefly(found: Mapping[str, Any]) -> dict[str, Any]:
     kept = ("cost_paise", "false_alarm_rate", "fraud_value_stopped", "reviews")
     return {name: found[name] for name in kept}
 
@@ -69,12 +72,20 @@ def price_world(
     """Run D1 and D3 at other prices. D0 does not look at prices, so its run is priced again."""
     runs, rows = start_world(config, seed, out), []
     d0, usual = money(runs.d0.score), runs.economics
+    known: dict[tuple[float | None, str], tuple[dict[str, Any], simulator.Economics]] = {}
     for name, value in points:
         economics = load_economics().model_copy(update={name: value})
         prices = simulator_prices(economics)
         here = runs.at_prices(chosen_learning(economics), prices)
-        row = {kind: short(here.policy(kind)) for kind in ("D1", "D3")}
-        row["D0"] = short(runs.d0) | {"cost_paise": rescored(d0, usual, prices)}
+        row = {"D3": short(here.policy("D3"))}
+        # D1 looks at prices only to set its cut-off. With the same one, it is the same run.
+        settings = here.settings("D1")
+        same = settings.cut_off, settings.caution.model_dump_json()
+        if same not in known:
+            known[same] = money(here.policy("D1", settings).score), prices
+        d1, then = known[same]
+        row["D1"] = briefly(d1) | {"cost_paise": rescored(d1, then, prices)}
+        row["D0"] = briefly(d0) | {"cost_paise": rescored(d0, usual, prices)}
         rows.append({"name": name, "value": value, "policies": row})
     write_json(out / "rows.json", {"rows": rows, "peak_megabytes": peak_megabytes()})
 
