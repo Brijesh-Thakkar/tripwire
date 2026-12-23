@@ -1,6 +1,6 @@
 # Simulator spec
 
-**DRAFT, not frozen.** SIM-5 freezes this file, the settings and the code in `sim/`, with hashes, before any model is trained.
+**FROZEN on 2026-12-23,** before any model was trained (SIM-5). [config/sim-freeze.json](../config/sim-freeze.json) holds the SHA-256 of this file, the settings and the code in `sim/`. A later change needs a dated reason in [simulator-changes.md](simulator-changes.md) and a rerun of every result.
 
 Everything is simulated. Every setting is an assumption, not a measurement. The values and the reason for each are in [config/sim.toml](../config/sim.toml), and [config/seeds.toml](../config/seeds.toml) holds the six development seeds. A world can override any value, as [config/worlds/tiny.toml](../config/worlds/tiny.toml) does.
 
@@ -150,6 +150,7 @@ The public table has the payment ID, time, amount, card, device, merchant, netwo
 - Every approved fraud is reported, even one of ₹1. A genuine payment is never reported by mistake.
 - The bank carries the loss of an F6 payment even if the report is overturned.
 - A retry repeats the same purchase. Customers do not change device or shop, and never leave the bank for good.
+- F8 picks cards by the purchases that were planned at the shop, even if a policy blocked them.
 - Fraudsters do not learn across cards, except that they cash out only cards that worked. An attacker never adapts to a policy over weeks.
 - F7 and F8 start on a fixed day, so in a world that has them the raw time separates them from genuine payments. The other types are spread over the whole world.
 - Attackers do not become more active in festivals, but customers do.
