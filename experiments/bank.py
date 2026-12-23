@@ -7,6 +7,7 @@ blocks brings no label, so a model that decides can slowly go blind. That is mea
 
 import copy
 import dataclasses
+import math
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -183,6 +184,7 @@ class Bank(FeaturePolicy):
         self._p = self._chance = float("nan")
         self._card = ""
         self._explorer: Explorer | None = None
+        self.explored: dict[int, str] = {}  # the card of each row that exploration covers
         self._values: Sequence[float] = ()
 
     # What FeaturePolicy asks for
@@ -210,6 +212,8 @@ class Bank(FeaturePolicy):
             payment.payment_id, time_ms, amount, self._values, self._p, self._chance
         )
         self.actions.append(action)
+        if not math.isnan(self._chance):
+            self.explored[row] = payment.card_id
         if action == "review":
             self._waiting[payment.payment_id] = row, self._final
         else:

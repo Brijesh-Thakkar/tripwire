@@ -47,6 +47,7 @@ class Finished:
     bank: Bank | None  # none for the two reference policies
     fraud_kind: Mapping[str, str]  # the type of each fraud, from the simulator's truth
     seconds: float
+    labels: tuple[Label, ...] = ()  # of the whole run, each with the time it arrived
 
 
 class Playback:
@@ -110,6 +111,10 @@ def kinds_of(scorer: Scorer) -> dict[str, str]:
     return dict(scorer.frauds().select("payment_id", "kind").iter_rows())
 
 
+def known_by(labels: Sequence[Label], now_ms: int) -> list[Label]:
+    return [label for label in labels if label.label_known_at <= now_ms]
+
+
 class WorldRuns:
     """All policies of one world. Build it, then ask for one policy after the other."""
 
@@ -132,15 +137,14 @@ class WorldRuns:
         start = first_day_ms(config)
         run = FirstRun(Bank(registry, start, rules, rows, folder), self.first_ms)
         scorer, seconds, labels = loop(self.plan, lambda _: run, economics, self.first_day)
-        self._labels = labels
         if run.then is None:
             raise ValueError("the world is too short")
-        self.d0 = Finished(scorer.score, run.bank, kinds_of(scorer), seconds)
+        self.d0 = Finished(scorer.score, run.bank, kinds_of(scorer), seconds, labels)
         self._then = run.then
         self._actions = tuple(run.then.actions)
         log = run.then.records.log(registry.names, run.known())
         self.model = fit(log, self.first_ms, how, registry)
-        self._past = past_of(log, self.model, self.first_ms, how, registry)
+        self.past = past_of(log, self.model, self.first_ms, how, registry)
         self.seconds = time.monotonic() - begin
 
     def reference_models(self) -> list[tuple[int, Model]]:
@@ -150,14 +154,14 @@ class WorldRuns:
         models = [(self.first_ms, self.model)]
         every = self.config.schedule.retrain_every_days
         for day in range(self.first_day + every, days, every):
-            known = [one for one in self._labels if one.label_known_at <= day * DAY]
+            known = known_by(self.d0.labels, day * DAY)
             log = bank.records.log(self.registry.names, known)
             models.append((day * DAY, fit(log, day * DAY, self.how, self.registry)))
         return models
 
     def settings(self, kind: Kind) -> PolicySettings:
         """Set this policy with data from before the scoring period only (DEC-1)."""
-        return tune_policy(kind, self._past, self.how.economics, self.how.config)
+        return tune_policy(kind, self.past, self.how.economics, self.how.config)
 
     def start(self, settings: PolicySettings, explorer: Explorer | None = None) -> Bank:
         """Return a copy of the bank as it was when day 61 began, under a policy of its own."""
@@ -182,10 +186,10 @@ class WorldRuns:
             banks.append(self.start(settings or self.settings(kind), explorer))
             return banks[0]
 
-        scorer, seconds, _ = loop(
+        scorer, seconds, labels = loop(
             self.plan, lambda _: self.playback(later), self.economics, self.first_day
         )
-        return Finished(scorer.score, banks[0], kinds_of(scorer), seconds)
+        return Finished(scorer.score, banks[0], kinds_of(scorer), seconds, labels)
 
     def reference(self, name: str) -> Finished:
         """Run the floor (approve everything) or the ceiling (know the truth), SIM-9."""

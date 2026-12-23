@@ -17,6 +17,7 @@ from engine.economics import load_economics
 from engine.features.registry import load_registry
 from experiments.bank import Bank, Learning, fit, refused_before
 from experiments.bridge import first_day_ms
+from experiments.exploration import explored_facts, simulation_key
 from experiments.money import (
     NOTHING,
     ORACLE,
@@ -232,12 +233,18 @@ def test_the_red_team_attacks_a_living_bank(runs: WorldRuns) -> None:
 def test_exploration_lets_some_blocks_through_and_saves_the_chance(
     runs: WorldRuns, finished: dict[str, Finished]
 ) -> None:
-    explorer = Explorer(load_explore_config(), b"only for this test, not a secret", 10**9)
-    bank = runs.policy("D2", explorer=explorer).bank
+    generous = Explorer(load_explore_config(), simulation_key(3), 10**9)
+    done = runs.policy("D2", explorer=generous)
+    bank = done.bank
     assert bank is not None and finished["D2"].bank is not None
     n = bank.records.count
     covered = ~np.isnan(bank.records.chance[:n])
     approved = bank.records.approved[:n][covered]
     assert covered.sum() > 20 and 0 < approved.sum() < covered.sum() / 2
     assert bank.records.amount_paise[:n][covered].max() <= 500_000
-    assert np.isnan(finished["D2"].bank.records.chance[: finished["D2"].bank.records.count]).all()
+    assert not finished["D2"].bank.explored
+    found = explored_facts(runs, done)
+    assert found["covered"] == covered.sum() and found["let_through"] == approved.sum()
+    weights = 1 / bank.records.chance[:n][covered][approved]
+    assert sum(one[1] for one in found["by_card"]) == pytest.approx(weights.sum())
+    json.dumps(found, allow_nan=False)
