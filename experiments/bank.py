@@ -240,6 +240,12 @@ class Bank(FeaturePolicy):
     def save(self) -> None:
         """Keep nothing on disk. The records are in memory."""
 
+    def retire(self) -> None:
+        """Give back the memory of a bank that decides no more. Its records and models stay."""
+        self.actions, self._held, self._waiting = [], {}, {}
+        for name in ("store", "_job", "_quick", "_labels_read"):
+            delattr(self, name)
+
     # Two ways to decide
 
     def _by_rules(self, found: Observation) -> Action:

@@ -140,6 +140,7 @@ class WorldRuns:
         scorer, seconds, labels = loop(self.plan, lambda _: run, economics, self.first_day)
         if run.then is None:
             raise ValueError("the world is too short")
+        run.bank.retire()
         self.d0 = Finished(scorer.score, run.bank, kinds_of(scorer), seconds, labels)
         self._then = run.then
         self._actions = tuple(run.then.actions)
@@ -202,6 +203,7 @@ class WorldRuns:
         scorer, seconds, labels = loop(
             self.plan, lambda _: self.playback(later), self.economics, self.first_day
         )
+        banks[0].retire()
         return Finished(scorer.score, banks[0], kinds_of(scorer), seconds, labels)
 
     def reference(self, name: str) -> Finished:
@@ -313,9 +315,11 @@ def all_policies(
         watched[kind] = periods(done, runs.d0, reference, edges)
         seconds[kind] = done.seconds
         watch(kind, done)
+        del done  # before the next bank is made
     for other in (NOTHING, ORACLE):
         done = runs.reference(other)
         policies[other], seconds[other] = money(done.score), done.seconds
         watch(other, done)
+        del done
     seconds["all"] = time.monotonic() - begin + runs.seconds
     return {"world": name, "policies": policies, "periods": watched, "seconds": seconds}
