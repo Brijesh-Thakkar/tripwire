@@ -1,0 +1,652 @@
+# Every feature, declared once (FEAT-4). Both stores and the model read this file.
+#
+# type:    how the value is written for people, and what it may be.
+# measure: how it is computed, in engine/features/measures.py. of, other and window complete it.
+# default: the value for a card, device, address or merchant without history. A count is then truly
+#          0. An average is not, so it is no_history. Request features always have a value.
+# needs:   links (left out of model M2) or labels (only those that have arrived).
+# owner:   the folder that computes it.
+# reason:  what an analyst reads (WHY-2). {value} becomes the actual value.
+#
+# City tier and customer age band are never features (FEAT-8). Neither are IDs, the time or the day
+# number: some fraud types start on a fixed day, so the time alone would give them away.
+
+# Assumptions and limits.
+settings:
+  max_features: 80         # FEAT-8
+  event_cap: 500           # FEAT-7: payments remembered for each card, device and address
+  keep: 30d                # and for how long: the 30-day habit needs it
+  answer_keep: 1d          # a payment sent again within this time gets its first answer (FEAT-3)
+  expire_grace: 1d         # Valkey deletes a key this long after it stopped counting
+  utc_offset_minutes: 330  # India, which has no daylight saving
+  new_card_days: 30        # a new card is one that is younger than its first monthly bill
+  tiny_paise: 5000         # under 50 rupees: the usual size of a card test
+  hubs:                    # more cards than this in the window are a crowd, not a link (ML-4)
+    window: 7d
+    device: 50             # families share a device, but not with 50 cards
+    address: 20            # a household has fewer cards, a hostel or a mobile network has more
+  device_risk_max_age: 1d    # an hourly table this old counts as "did not answer"
+  merchant_risk_max_age: 7d  # the same for the daily table
+  merchant_prior_payments: 200 # a merchant's own rate counts half after this many payments
+  categories: [grocery, food, fuel, fashion, electronics, travel, health, recharge, digital, home]
+  channels: [app, web, shop]
+
+features:
+  # Request: known from the payment itself.
+  - name: amount_paise
+    group: request
+    type: paise
+    measure: amount
+    owner: engine
+    reason: "The amount is {value}"
+  - name: hour
+    group: request
+    type: hour
+    measure: hour
+    owner: engine
+    reason: "The payment was made {value}, Indian time"
+  - name: weekday
+    group: request
+    type: choice
+    measure: weekday
+    owner: engine
+    reason: "The payment was made on a {value}"
+  - name: merchant_category
+    group: request
+    type: choice
+    measure: category
+    owner: engine
+    reason: "The shop sells {value}"
+  - name: channel
+    group: request
+    type: choice
+    measure: channel
+    owner: engine
+    reason: "The channel is {value}"
+  - name: shipping_matches
+    group: request
+    type: flag
+    measure: shipping_match
+    owner: engine
+    reason: "The goods go to the customer's own city: {value}"
+  - name: card_age_days
+    group: request
+    type: days
+    measure: card_age
+    owner: engine
+    reason: "The card is {value} old"
+  - name: is_new_card
+    group: request
+    type: flag
+    measure: new_card
+    owner: engine
+    reason: "The card was opened in the last 30 days: {value}"
+  # Velocity: how many payments and how much money, just before this one.
+  - name: card_count_1m
+    group: velocity
+    type: count
+    measure: count
+    of: card
+    window: 1m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} with this card in the last minute"
+  - name: card_count_10m
+    group: velocity
+    type: count
+    measure: count
+    of: card
+    window: 10m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} with this card in the last 10 minutes"
+  - name: card_count_1h
+    group: velocity
+    type: count
+    measure: count
+    of: card
+    window: 1h
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} with this card in the last hour"
+  - name: card_count_1d
+    group: velocity
+    type: count
+    measure: count
+    of: card
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} with this card in the last day"
+  - name: card_count_7d
+    group: velocity
+    type: count
+    measure: count
+    of: card
+    window: 7d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} with this card in the last 7 days"
+  - name: card_sum_10m
+    group: velocity
+    type: paise
+    measure: sum
+    of: card
+    window: 10m
+    default: 0
+    owner: engine
+    reason: "{value} paid with this card in the last 10 minutes"
+  - name: card_sum_1h
+    group: velocity
+    type: paise
+    measure: sum
+    of: card
+    window: 1h
+    default: 0
+    owner: engine
+    reason: "{value} paid with this card in the last hour"
+  - name: card_sum_1d
+    group: velocity
+    type: paise
+    measure: sum
+    of: card
+    window: 1d
+    default: 0
+    owner: engine
+    reason: "{value} paid with this card in the last day"
+  - name: card_sum_7d
+    group: velocity
+    type: paise
+    measure: sum
+    of: card
+    window: 7d
+    default: 0
+    owner: engine
+    reason: "{value} paid with this card in the last 7 days"
+  - name: device_count_1m
+    group: velocity
+    type: count
+    measure: count
+    of: device
+    window: 1m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this device in the last minute"
+  - name: device_count_10m
+    group: velocity
+    type: count
+    measure: count
+    of: device
+    window: 10m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this device in the last 10 minutes"
+  - name: device_count_1h
+    group: velocity
+    type: count
+    measure: count
+    of: device
+    window: 1h
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this device in the last hour"
+  - name: device_count_1d
+    group: velocity
+    type: count
+    measure: count
+    of: device
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this device in the last day"
+  - name: device_count_7d
+    group: velocity
+    type: count
+    measure: count
+    of: device
+    window: 7d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this device in the last 7 days"
+  - name: device_sum_10m
+    group: velocity
+    type: paise
+    measure: sum
+    of: device
+    window: 10m
+    default: 0
+    owner: engine
+    reason: "{value} paid from this device in the last 10 minutes"
+  - name: device_sum_1h
+    group: velocity
+    type: paise
+    measure: sum
+    of: device
+    window: 1h
+    default: 0
+    owner: engine
+    reason: "{value} paid from this device in the last hour"
+  - name: device_sum_1d
+    group: velocity
+    type: paise
+    measure: sum
+    of: device
+    window: 1d
+    default: 0
+    owner: engine
+    reason: "{value} paid from this device in the last day"
+  - name: device_sum_7d
+    group: velocity
+    type: paise
+    measure: sum
+    of: device
+    window: 7d
+    default: 0
+    owner: engine
+    reason: "{value} paid from this device in the last 7 days"
+  - name: address_count_1m
+    group: velocity
+    type: count
+    measure: count
+    of: address
+    window: 1m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this address in the last minute"
+  - name: address_count_10m
+    group: velocity
+    type: count
+    measure: count
+    of: address
+    window: 10m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this address in the last 10 minutes"
+  - name: address_count_1h
+    group: velocity
+    type: count
+    measure: count
+    of: address
+    window: 1h
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this address in the last hour"
+  - name: address_count_1d
+    group: velocity
+    type: count
+    measure: count
+    of: address
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this address in the last day"
+  - name: address_count_7d
+    group: velocity
+    type: count
+    measure: count
+    of: address
+    window: 7d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this address in the last 7 days"
+  - name: address_sum_1h
+    group: velocity
+    type: paise
+    measure: sum
+    of: address
+    window: 1h
+    default: 0
+    owner: engine
+    reason: "{value} paid from this address in the last hour"
+  - name: address_sum_1d
+    group: velocity
+    type: paise
+    measure: sum
+    of: address
+    window: 1d
+    default: 0
+    owner: engine
+    reason: "{value} paid from this address in the last day"
+  - name: merchant_count_10m
+    group: velocity
+    type: count
+    measure: count
+    of: merchant
+    window: 10m
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} to this merchant in the last 10 minutes"
+  - name: merchant_count_1h
+    group: velocity
+    type: count
+    measure: count
+    of: merchant
+    window: 1h
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} to this merchant in the last hour"
+  - name: merchant_count_1d
+    group: velocity
+    type: count
+    measure: count
+    of: merchant
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} to this merchant in the last day"
+  - name: merchant_sum_1h
+    group: velocity
+    type: paise
+    measure: sum
+    of: merchant
+    window: 1h
+    default: 0
+    owner: engine
+    reason: "{value} paid to this merchant in the last hour"
+  - name: merchant_sum_1d
+    group: velocity
+    type: paise
+    measure: sum
+    of: merchant
+    window: 1d
+    default: 0
+    owner: engine
+    reason: "{value} paid to this merchant in the last day"
+  - name: card_history_full
+    group: velocity
+    type: flag
+    measure: full
+    of: card
+    default: 0
+    owner: engine
+    reason: "The card has more payments than the engine remembers, so its counts may be too low: {value}"
+  - name: device_history_full
+    group: velocity
+    type: flag
+    measure: full
+    of: device
+    default: 0
+    owner: engine
+    reason: "The device has more payments than the engine remembers, so its counts may be too low: {value}"
+  - name: address_history_full
+    group: velocity
+    type: flag
+    measure: full
+    of: address
+    default: 0
+    owner: engine
+    reason: "The address has more payments than the engine remembers, so its counts may be too low: {value}"
+  # Behaviour: this payment against what the card usually does.
+  - name: amount_to_card_mean_30d
+    group: behaviour
+    type: ratio
+    measure: amount_to_mean
+    of: card
+    window: 30d
+    default: no_history
+    owner: engine
+    reason: "The amount is {value} this card's average of the last 30 days"
+  - name: amount_to_card_max_30d
+    group: behaviour
+    type: ratio
+    measure: amount_to_max
+    of: card
+    window: 30d
+    default: no_history
+    owner: engine
+    reason: "The amount is {value} this card's largest payment of the last 30 days"
+  - name: card_since_last
+    group: behaviour
+    type: duration
+    measure: since_last
+    of: card
+    default: no_history
+    owner: engine
+    reason: "The card's last payment was {value} ago"
+  - name: device_new_for_card
+    group: behaviour
+    type: flag
+    measure: unseen
+    of: card
+    other: device
+    window: 30d
+    default: no_history
+    owner: engine
+    reason: "First payment with this device for this card in 30 days: {value}"
+  - name: merchant_new_for_card
+    group: behaviour
+    type: flag
+    measure: unseen
+    of: card
+    other: merchant
+    window: 30d
+    default: no_history
+    owner: engine
+    reason: "First payment with this merchant for this card in 30 days: {value}"
+  - name: address_new_for_card
+    group: behaviour
+    type: flag
+    measure: unseen
+    of: card
+    other: address
+    window: 30d
+    default: no_history
+    owner: engine
+    reason: "First payment with this address for this card in 30 days: {value}"
+  - name: category_new_for_card
+    group: behaviour
+    type: flag
+    measure: unseen
+    of: card
+    other: category
+    window: 30d
+    default: no_history
+    owner: engine
+    reason: "First payment with this category for this card in 30 days: {value}"
+  - name: card_tiny_share_1h
+    group: behaviour
+    type: share
+    measure: tiny_share
+    of: card
+    window: 1h
+    default: no_history
+    owner: engine
+    reason: "{value} of the payments with this card in the last hour were tiny"
+  - name: device_tiny_share_1h
+    group: behaviour
+    type: share
+    measure: tiny_share
+    of: device
+    window: 1h
+    default: no_history
+    owner: engine
+    reason: "{value} of the payments from this device in the last hour were tiny"
+  - name: card_declines_1d
+    group: behaviour
+    type: count
+    measure: declines
+    of: card
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} with this card refused in the last day"
+  - name: device_declines_1d
+    group: behaviour
+    type: count
+    measure: declines
+    of: device
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this device refused in the last day"
+  - name: address_declines_1d
+    group: behaviour
+    type: count
+    measure: declines
+    of: address
+    window: 1d
+    unit: payment
+    default: 0
+    owner: engine
+    reason: "{value} from this address refused in the last day"
+  # Links: who shares what. Hubs, such as a hostel's address, are dropped (ML-4).
+  - name: device_cards_1d
+    group: links
+    type: count
+    measure: distinct
+    of: device
+    other: card
+    window: 1d
+    unit: card
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "{value} used this device in the last day"
+  - name: device_cards_7d
+    group: links
+    type: count
+    measure: distinct
+    of: device
+    other: card
+    window: 7d
+    unit: card
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "{value} used this device in the last 7 days"
+  - name: address_cards_1d
+    group: links
+    type: count
+    measure: distinct
+    of: address
+    other: card
+    window: 1d
+    unit: card
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "{value} used this address in the last day"
+  - name: address_cards_7d
+    group: links
+    type: count
+    measure: distinct
+    of: address
+    other: card
+    window: 7d
+    unit: card
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "{value} used this address in the last 7 days"
+  - name: card_devices_1d
+    group: links
+    type: count
+    measure: distinct
+    of: card
+    other: device
+    window: 1d
+    unit: device
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "The card used {value} in the last day"
+  - name: card_devices_7d
+    group: links
+    type: count
+    measure: distinct
+    of: card
+    other: device
+    window: 7d
+    unit: device
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "The card used {value} in the last 7 days"
+  - name: card_merchants_1d
+    group: links
+    type: count
+    measure: distinct
+    of: card
+    other: merchant
+    window: 1d
+    unit: merchant
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "The card used {value} in the last day"
+  - name: card_merchants_7d
+    group: links
+    type: count
+    measure: distinct
+    of: card
+    other: merchant
+    window: 7d
+    unit: merchant
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "The card used {value} in the last 7 days"
+  - name: device_is_hub
+    group: links
+    type: flag
+    measure: hub
+    of: device
+    other: card
+    window: 7d
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "So many cards share this device that its links are ignored: {value}"
+  - name: address_is_hub
+    group: links
+    type: flag
+    measure: hub
+    of: address
+    other: card
+    window: 7d
+    default: 0
+    owner: engine
+    needs: [links]
+    reason: "So many cards share this address that its links are ignored: {value}"
+  # Labels: only fraud reports that have arrived. A job refreshes them, hourly and daily.
+  - name: device_reported_card_share
+    group: labels
+    type: share
+    measure: reported_share
+    of: device
+    other: card
+    window: 30d
+    default: no_history
+    owner: consumers
+    needs: [links, labels]
+    reason: "{value} of the cards seen on this device were reported for fraud"
+  - name: merchant_fraud_rate
+    group: labels
+    type: share
+    measure: fraud_rate
+    of: merchant
+    window: 90d
+    default: no_history
+    owner: consumers
+    needs: [labels]
+    reason: "{value} of this merchant's payments were reported as fraud, smoothed towards the average"

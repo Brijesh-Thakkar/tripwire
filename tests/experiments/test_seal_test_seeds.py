@@ -1,6 +1,7 @@
 """Always in a temporary folder. No test may touch the real test seeds."""
 
 import hashlib
+import re
 import stat
 import tomllib
 from pathlib import Path
@@ -41,3 +42,9 @@ def test_each_run_draws_other_seeds(tmp_path: Path) -> None:
 def test_git_ignores_the_real_file() -> None:
     assert SEALED == REPO / ".sealed" / "test-seeds.toml"
     assert run("git", "check-ignore", "--quiet", str(SEALED), cwd=REPO).returncode == 0
+
+
+def test_the_hash_of_the_real_seeds_is_committed() -> None:
+    # Only the form is checked. The seeds stay sealed until the final evaluation.
+    text = (REPO / "config" / "test-seeds.sha256").read_text(encoding="utf-8")
+    assert re.fullmatch(r"[0-9a-f]{64}\n", text)

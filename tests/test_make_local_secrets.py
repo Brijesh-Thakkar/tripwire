@@ -108,3 +108,13 @@ def test_refuses_an_existing_empty_folder(tmp_path: Path) -> None:
     (tmp_path / ".secrets").mkdir()
     assert make_secrets(tmp_path).returncode == 1
     assert list((tmp_path / ".secrets").iterdir()) == []
+
+
+def test_the_api_login_has_exactly_these_rights(secrets: Path) -> None:
+    acl = (secrets / "valkey-users.acl").read_text(encoding="utf-8")
+    [line] = [line for line in acl.splitlines() if line.startswith("user api ")]
+    rights = [part for part in line.split() if not part.startswith("#")]
+    assert " ".join(rights) == (
+        "user api on resetchannels ~tw:* -@all +@read +@write +@scripting +@transaction "
+        "+ping +time -@dangerous -@admin"
+    )

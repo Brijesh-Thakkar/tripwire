@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps sim-report giveaway seal-test-seeds secrets up down reset itest
+	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report seal-test-seeds secrets up down reset itest parity
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -32,6 +32,7 @@ types:
 test:
 	uv run --locked pytest --cov --numprocesses 4 --dist loadfile
 	uv run --locked coverage report --include='sim/*' --fail-under=90 --format=total
+	uv run --locked coverage report --include='engine/features/*' --fail-under=90 --format=total
 
 # The Worker's runtime types. Lint and type checks both read them.
 edge/worker-configuration.d.ts: edge/wrangler.jsonc package-lock.json
@@ -73,6 +74,11 @@ sim-report:
 giveaway:
 	uv run --locked python -m experiments.giveaway
 
+# Describes every feature on one development world. Writes out/feature-report.md and the values
+# that each decision saw, as Parquet, in out/features/.
+feature-report:
+	uv run --locked python -m experiments.feature_report
+
 # The owner runs this once. It makes the secret test seeds and prints only their SHA-256 (SIM-7).
 seal-test-seeds:
 	@uv run --locked python -m experiments.seal_test_seeds
@@ -101,6 +107,13 @@ reset:
 itest:
 	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
 	docker compose --profile test run --build --rm itest
+
+# Replays 50,000 payments through both feature stores and compares every value (FEAT-4).
+parity:
+	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
+	PARITY_PAYMENTS=50000 docker compose --profile test run --build --rm itest \
+		pytest -m integration -p no:cacheprovider -p no:hypothesispytest -s \
+		tests/integration/test_features.py -k same_values
 
 # Scans every commit on every branch. Needs make tools.
 scan-secrets:
