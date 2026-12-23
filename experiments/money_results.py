@@ -284,7 +284,7 @@ def sensitivity_part(tables: Tables, found: Mapping[str, Any]) -> list[str]:
         "## When the assumptions are wrong",
         "",
         f"One assumption changes at a time, in {len(seeds)} worlds ({', '.join(map(str, seeds))}), "
-        "at the ends of each range only, to keep it under 45 minutes. Left out: a loss share of "
+        "at the ends of each range only, to save time. Left out: a loss share of "
         "75%, an annoyance of ₹500, and 10 slots. **So few worlds show a direction and no more.** "
         "D1 and D3 set themselves again for each price. The rules of D0 were tuned at the default "
         "prices and stay, which is a handicap for D0.",

@@ -32,7 +32,7 @@ from sim import economics as simulator
 from sim.config import SimConfig, load_seeds, load_world
 
 OUT = REPO / "out" / "money-dev"
-SENSITIVE_WORLDS = 3  # the first of the development worlds, to stay under 45 minutes
+SENSITIVE_WORLDS = 3  # the first of the development worlds, to save time
 # DEC-6. One value changes at a time, to both ends of its range. The main runs have the default.
 # Left out to save time: a loss share of 0.75, an annoyance of 500 rupees, and 10 slots.
 PRICES: tuple[tuple[str, float], ...] = (
