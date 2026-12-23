@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from sim.config import Amounts
+from sim.config import Amounts, SimConfig
 from sim.shops import Floats, Ints
 
 # Positions in a category's `rounding` weights.
@@ -28,3 +28,22 @@ def to_price(wanted: Floats, style: Ints, amounts: Amounts, limit: int) -> Ints:
     kept = np.clip(price, amounts.min_paise, min(limit, amounts.max_paise))
     paise: Ints = kept.astype(np.int64)
     return paise
+
+
+class Pricer:
+    """Prices for every payment, genuine or not, so that rounding cannot give fraud away."""
+
+    def __init__(self, config: SimConfig) -> None:
+        self._amounts = config.amounts
+        rounding = np.array([kind.rounding for kind in config.categories.values()])
+        self._rounding = np.cumsum(rounding, axis=1) / rounding.sum(axis=1, keepdims=True)
+
+    def prices(
+        self, wanted: Floats, category: Ints, limit: int, over: Floats, rounding: Floats
+    ) -> Ints:
+        """Return prices in each category's style. `over` and `rounding` are uniform draws."""
+        low, high = self._amounts.over_limit
+        # Not the limit itself: a pile of payments at exactly the limit would look odd.
+        wanted = np.where(wanted > limit, limit * (low + (high - low) * over), wanted)
+        style = (rounding[:, np.newaxis] >= self._rounding[category]).sum(axis=1)
+        return to_price(wanted, np.minimum(style, 2), self._amounts, limit)
