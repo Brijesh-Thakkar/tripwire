@@ -102,6 +102,7 @@ class Amounts(Settings):
     limit_times_usual: Positive
     limit_sigma: Weight
     limit_min_times_usual: Positive
+    over_limit: ShareRange
     limit_step_paise: Paise
     round_steps: Annotated[tuple[tuple[Paise, Paise], ...], Field(min_length=1)]
 

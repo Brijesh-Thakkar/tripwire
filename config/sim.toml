@@ -44,6 +44,7 @@ merchant_sigma = 0.30      # shops in one category differ in price
 limit_times_usual = 150    # the median card limit, as a multiple of the card's usual amount
 limit_sigma = 0.5          # banks give similar customers different limits
 limit_min_times_usual = 60 # leaves room for a first large purchase
+over_limit = [0.3, 0.95]   # a wish above the limit becomes a payment at this share of it, never at it
 limit_step_paise = 100_000 # limits are set in steps of 1,000 rupees
 # Round prices are multiples of a step that grows with the price: [below this price, step].
 round_steps = [[10_000, 500], [100_000, 1_000], [1_000_000, 10_000], [100_000_001, 50_000]]
@@ -64,8 +65,8 @@ fashion = { weight = 11, shop_weight = 14, median_paise = 145_000, sigma = 0.70,
 electronics = { weight = 4, shop_weight = 6, median_paise = 450_000, sigma = 1.10, online_share = 0.70, rounding = [75, 15, 10] }  # cables and laptops, so a long tail
 travel = { weight = 6, shop_weight = 5, median_paise = 180_000, sigma = 1.10, online_share = 0.85, rounding = [15, 20, 65] }       # local rides and long trips
 health = { weight = 7, shop_weight = 10, median_paise = 60_000, sigma = 0.85, online_share = 0.35, rounding = [10, 30, 60] }       # medicines and doctors
-recharge = { weight = 9, shop_weight = 4, median_paise = 22_000, sigma = 0.90, online_share = 0.95, rounding = [55, 35, 10] }      # phone top-ups, some very small
-digital = { weight = 5, shop_weight = 5, median_paise = 11_000, sigma = 1.05, online_share = 1.0, rounding = [70, 20, 10] }        # apps and games, often tiny
+recharge = { weight = 9, shop_weight = 4, median_paise = 17_000, sigma = 0.90, online_share = 0.95, rounding = [55, 35, 10] }      # phone top-ups, some very small
+digital = { weight = 5, shop_weight = 5, median_paise = 8_000, sigma = 1.05, online_share = 1.0, rounding = [70, 20, 10] }        # apps and games, often tiny
 home = { weight = 5, shop_weight = 7, median_paise = 160_000, sigma = 0.95, online_share = 0.55, rounding = [50, 30, 20] }         # small repairs and furniture
 
 [network]
