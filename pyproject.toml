@@ -26,6 +26,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "pyyaml>=6.0.5",
     "ruff>=0.17.7",
+    "scikit-learn>=1.10.0",
     "types-pyyaml>=6.0.12.20261215",
 ]
 security = [
@@ -68,6 +69,10 @@ files = [
     "ieee",
     "tests",
 ]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*"] # it ships no types
+ignore_missing_imports = true
 
 [tool.pytest]
 minversion = "9.0"
