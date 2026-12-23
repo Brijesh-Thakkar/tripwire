@@ -123,3 +123,27 @@ def test_new_shops_on_trips(world: World, payments: Payments) -> None:
     known = {tuple(p) for p in np.stack([payments.card, payments.merchant]).T[~payments.travelling]}
     away = np.stack([payments.card, payments.merchant]).T[payments.travelling]
     assert np.mean([tuple(pair) in known for pair in away]) < 0.5
+
+
+def test_first_large_purchases(world: World, payments: Payments) -> None:
+    buyers = [card.number for card in world.cards if card.large_purchase_ms is not None]
+    assert close(len(buyers), len(world.cards), 0.05)
+    large = payments.where(payments.first_large)
+    assert large.card.tolist() == buyers  # exactly one each
+    usual = np.array([card.usual_paise for card in world.cards])[large.card]
+    times = large.amount_paise / usual
+    # Rounding to a price moves an amount of this size by at most a few percent.
+    assert times.min() > 9.5
+    assert times.max() < 41
+    # Evenly spread over the logarithm, so the middle is near sqrt(10 * 40) = 20.
+    assert 17 < np.median(times) < 23.5
+    names = list(world.config.categories)
+    assert {names[kind] for kind in large.category} == {"electronics", "travel", "home"}
+
+
+def test_the_usual_amount_is_the_middle_of_a_cards_payments(
+    world: World, payments: Payments
+) -> None:
+    usual = np.array([card.usual_paise for card in world.cards])
+    ratio = payments.amount_paise / usual[payments.card]
+    assert 0.8 < np.median(ratio) < 1.25

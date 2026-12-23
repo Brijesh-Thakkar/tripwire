@@ -45,6 +45,7 @@ class Card:
     has_second_device: bool
     new_phone_ms: int | None  # when a new phone replaces the first one
     trip: Trip | None
+    large_purchase_ms: int | None  # when the customer buys one unusually large thing
 
     @property
     def is_new(self) -> bool:
@@ -103,12 +104,14 @@ def is_chosen(streams: Streams, number: int, trait: str, share: float) -> bool:
     return bool(streams.get("card", number, trait).random() < share)
 
 
-def new_phone(config: SimConfig, streams: Streams, number: int, opened_ms: int) -> int | None:
+def one_moment(
+    config: SimConfig, streams: Streams, number: int, opened_ms: int, trait: str, share: float
+) -> int | None:
     """Return a moment between the card's first and last day in the world, or None."""
-    if not is_chosen(streams, number, "new_phone", config.new_phone.share):
+    if not is_chosen(streams, number, trait, share):
         return None
     start = max(opened_ms, 0)
-    moment = streams.get("card", number, "new_phone_time").random()
+    moment = streams.get("card", number, f"{trait}_time").random()
     return start + int(moment * (config.world.days * DAY - start))
 
 
@@ -186,8 +189,13 @@ def build_card(
         sessions_per_day=min(mean_sessions_per_day(config) * unevenness, activity.max_per_day),
         hour_shift_ms=round(activity.hour_shift_hours * HOUR * normal[1]),
         has_second_device=is_chosen(streams, number, "second_device", config.second_device.share),
-        new_phone_ms=new_phone(config, streams, number, opened_ms),
+        new_phone_ms=one_moment(
+            config, streams, number, opened_ms, "new_phone", config.new_phone.share
+        ),
         trip=plan_trip(config, streams, number, opened_ms, city),
+        large_purchase_ms=one_moment(
+            config, streams, number, opened_ms, "first_large", config.first_large.share
+        ),
     )
 
 
