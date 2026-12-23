@@ -93,6 +93,7 @@ def test_the_engine_never_receives_city_tier_or_age_band() -> None:
         ("device_cards_7d", {"needs": None}, "needs must be"),
         ("device_is_hub", {"window": "1d"}, "settings.hubs"),
         ("merchant_count_10m", {"window": "1m"}, "one-minute counters"),
+        ("card_declines_1d", {"window": "30d"}, "outlive the payments"),
         ("hour", {"window": "1h"}, "window has no use"),
     ],
 )
@@ -104,6 +105,11 @@ def test_the_loader_refuses(name: str, changes: dict[str, Any], message: str) ->
 def test_the_loader_refuses_a_key_written_twice() -> None:
     with pytest.raises(ValueError, match="written twice"):
         parse_registry(TEXT.replace("  event_cap: 500", "  event_cap: 500\n  event_cap: 400"))
+
+
+def test_answers_cannot_outlive_payments() -> None:
+    with pytest.raises(ValidationError, match="longer than payments"):
+        with_setting(answer_keep="31d")
 
 
 def test_the_loader_refuses_unclear_lists() -> None:

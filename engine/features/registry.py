@@ -184,13 +184,15 @@ class EntityPlan:
     """What a store returns for one card, device or address. All windows are in milliseconds.
 
     The order of the slots is the order of the answer, for both stores: count and sum for each
-    window, tiny counts, the largest amount kept, the time of the last payment or -1, whether the
-    history is full, whether each `seen` was seen before, the distinct links, the declines.
+    window, tiny counts, the largest amount kept if it is needed, the time of the last payment or
+    -1, whether the history is full, whether each `seen` was seen before, the distinct links, the
+    declines.
     """
 
     name: str
     windows: tuple[int, ...]
     tiny: tuple[int, ...]
+    largest: bool
     seen: tuple[str, ...]
     links: tuple[tuple[str, int, int], ...]  # field, window, and the number at which to stop
     declines: tuple[int, ...]
@@ -199,7 +201,7 @@ class EntityPlan:
         return [
             *((self.name, what, window) for window in self.windows for what in ("count", "sum")),
             *((self.name, "tiny", window) for window in self.tiny),
-            (self.name, "largest"),
+            *([(self.name, "largest")] if self.largest else []),
             (self.name, "last"),
             (self.name, "full"),
             *((self.name, "seen", other) for other in self.seen),
@@ -222,6 +224,8 @@ class Registry(Strict):
     @model_validator(mode="after")
     def _match(self) -> Self:
         settings, names = self.settings, [feature.name for feature in self.features]
+        if settings.answer_keep > settings.keep or settings.hubs.window > settings.keep:
+            raise ValueError("answers and links cannot be kept for longer than payments")
         if len(names) > settings.max_features:
             raise ValueError(f"{len(names)} features, but at most {settings.max_features}")
         twice = {name for name in names if names.count(name) > 1}
@@ -242,6 +246,8 @@ class Registry(Strict):
             raise ValueError(f"{feature.name}: the window is longer than payments are kept")
         if measure in ("unseen", "amount_to_max") and window != keep:
             raise ValueError(f"{feature.name}: the window must be as long as payments are kept")
+        if measure == "declines" and window + self.settings.answer_keep > keep:
+            raise ValueError(f"{feature.name}: refusals would outlive the payments they belong to")
         if measure == "hub" and window != self.settings.hubs.window:
             raise ValueError(f"{feature.name}: the window must be the one of settings.hubs")
         if feature.of == "merchant" and window <= MINUTE:
@@ -285,6 +291,7 @@ class Registry(Strict):
             name=name,
             windows=_windows(of("count", "sum", "amount_to_mean", "tiny_share")),
             tiny=_windows(of("tiny_share")),
+            largest=bool(of("amount_to_max")),
             seen=tuple(sorted({f.other or "" for f in of("unseen")})),
             links=tuple((o, w, self.hub_limit(name) + 1) for o, w in sorted(links)),
             declines=_windows(of("declines")),
