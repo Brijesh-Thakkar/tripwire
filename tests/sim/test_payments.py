@@ -110,3 +110,12 @@ def test_payment_numbers_are_unique(payments: Payments) -> None:
 def test_a_misspelt_field_is_an_error() -> None:
     with pytest.raises(AssertionError, match="unknown fields"):
         Payments.of(1, amount=5)
+
+
+def test_a_burst_may_run_past_the_end_of_the_world() -> None:
+    late = {"hour_weights": [0] * 23 + [1], "hour_shift_hours": 0}
+    config = small(300, 8, {"activity": late, "bursts": {"share": 1.0, "minutes": 60}})
+    payments = plan_payments(build_world(config, seed=1))
+    assert payments.time_ms.max() < 8 * DAY
+    last_session = payments.time_ms >= 8 * DAY - HOUR
+    assert last_session.any()

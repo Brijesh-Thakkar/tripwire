@@ -251,6 +251,8 @@ class Planner:
             family = online & (self._draws(card, source, "family_device", count)[session] < use)
             device = np.where(family, devices.family(card.household), device)
 
+        # A burst can run past the last midnight. plan() drops those payments later.
+        day = np.minimum(day, len(self._differs) - 1)
         elsewhere = self._draws(card, source, "shipping", count) < self._differs[day]
         amount = self._prices(card, source, category, wanted)
         pick = self._draws(card, source, "check price", count) * len(checks.prices_paise)
