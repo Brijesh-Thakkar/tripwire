@@ -50,3 +50,4 @@ Status: accepted, 2026-12-23. It covers DEC-1 to DEC-7, SEC-3, SEC-4 and EXP-1 t
 
 - The policies depend on 12 days of a bank's own past. In a bank with little fraud these days say little.
 - Prices of the slots assume that tomorrow looks like the calibration days.
+- **Time and memory of `make final-eval`, estimated on 2026-12-24.** One development world alone on the idle laptop took 831 s and 2.9 GB. So 20 worlds take about 4.6 hours one at a time. Two at a time need about 9.7 GB of free memory, 3 GB of which stay free. Six worlds took 75 minutes that way, so 20 would take about 4.1 hours or less.
