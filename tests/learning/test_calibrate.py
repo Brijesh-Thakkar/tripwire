@@ -42,6 +42,18 @@ def test_missing_reports_are_made_up_for(kind: CalibrationKind) -> None:
     assert fixed[risky].mean() == pytest.approx(TRUE[risky].mean(), abs=0.03)
 
 
+@pytest.mark.parametrize("kind", ["platt", "beta", "isotonic"])
+def test_a_weight_counts_like_repeated_payments(kind: CalibrationKind) -> None:
+    rng = np.random.default_rng(4)
+    raw = rng.normal(-1, 2, 3_000)
+    target = (rng.random(3_000) < 1 / (1 + np.exp(-raw))).astype(np.float64)
+    times = rng.integers(1, 6, 3_000)
+    one = fit_calibration(kind, raw, target, times.astype(np.float64))
+    many = fit_calibration(kind, np.repeat(raw, times), np.repeat(target, times))
+    points = np.linspace(-4, 4, 50)
+    assert one.apply(points) == pytest.approx(many.apply(points), abs=1e-4)
+
+
 def test_a_calibration_without_fraud_is_refused() -> None:
     with pytest.raises(ValueError, match="at least one"):
         fit_calibration("platt", RAW, np.zeros(len(RAW)))

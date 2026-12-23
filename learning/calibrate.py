@@ -40,6 +40,7 @@ class CalibrationSet:
     row: Ints  # places in the log, in order of time
     target: Floats
     by_analyst: Bools  # refused by an analyst. All others were approved
+    weight: Floats | None = None  # None: every payment counts once
 
 
 def analyst_refusals(log: Log, cut_off_ms: int, since_ms: int) -> tuple[Bools, int]:
@@ -76,21 +77,24 @@ def calibration_set(
     delay = estimate_delay(log, cut_off_ms) if correct_delay else IGNORE_DELAY
     target = targets(reported_fraud(log, cut_off_ms)[row], age[row], delay)
     by_analyst: Bools = refused[row]
-    return CalibrationSet(row, np.where(by_analyst, share, target), by_analyst)
+    return CalibrationSet(row, np.where(by_analyst, share, target), by_analyst, log.weights(row))
 
 
-def _fit_sigmoid(inputs: Floats, target: Floats, start: list[float]) -> list[float]:
+def _fit_sigmoid(
+    inputs: Floats, target: Floats, start: list[float], weight: Floats | None = None
+) -> list[float]:
     """Return the weights and the shift with the smallest log loss. The weights stay above 0.
 
     The loss log(1 + e^z) - target * z is convex in z for every target, even one above 1.
     """
     table = np.column_stack([inputs, np.ones(len(target))])
+    scale = 1.0 if weight is None else weight * (len(weight) / weight.sum())
 
     def loss(weights: Floats) -> tuple[float, Floats]:
         z = table @ weights
         slope = 1 / (1 + np.exp(-np.clip(z, -500, 500))) - target
-        value = np.mean(np.logaddexp(0, z) - target * z)
-        return float(value), np.asarray(table.T @ slope / len(target))
+        value = np.mean((np.logaddexp(0, z) - target * z) * scale)
+        return float(value), np.asarray(table.T @ (slope * scale) / len(target))
 
     bounds = [(0.0, None)] * (table.shape[1] - 1) + [(None, None)]
     options = {"maxiter": 1_000, "ftol": 1e-14, "gtol": 1e-10}
@@ -100,19 +104,21 @@ def _fit_sigmoid(inputs: Floats, target: Floats, start: list[float]) -> list[flo
     return [float(weight) for weight in found.x]
 
 
-def fit_calibration(kind: CalibrationKind, raw: Floats, target: Floats) -> Platt | Beta | Isotonic:
+def fit_calibration(
+    kind: CalibrationKind, raw: Floats, target: Floats, weight: Floats | None = None
+) -> Platt | Beta | Isotonic:
     if not target.any():
         raise ValueError("a calibration needs at least one reported fraud")
     match kind:
         case "platt":
-            slope, shift = _fit_sigmoid(raw[:, None], target, [1.0, 0.0])
+            slope, shift = _fit_sigmoid(raw[:, None], target, [1.0, 0.0], weight)
             return Platt(slope=slope, shift=shift)
         case "beta":
             pair = np.column_stack([-np.logaddexp(0, -raw), np.logaddexp(0, raw)])
-            fraud, genuine, shift = _fit_sigmoid(pair, target, [1.0, 1.0, 0.0])
+            fraud, genuine, shift = _fit_sigmoid(pair, target, [1.0, 1.0, 0.0], weight)
             return Beta(fraud=fraud, genuine=genuine, shift=shift)
         case "isotonic":
-            steps = IsotonicRegression(y_min=0.0, y_max=1.0).fit(raw, target)
+            steps = IsotonicRegression(y_min=0.0, y_max=1.0).fit(raw, target, weight)
             return Isotonic(
                 raw=tuple(map(float, steps.X_thresholds_)),
                 probability=tuple(map(float, steps.y_thresholds_)),

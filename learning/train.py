@@ -100,6 +100,7 @@ def _grow(log: Log, one: TrainingSet, recipe: Recipe, inputs: Inputs, settings: 
     data = xgb.QuantileDMatrix(
         table,
         label=one.is_fraud,
+        weight=one.weight,
         feature_names=names,
         nthread=settings.threads,
         max_bin=settings.trees.max_bins,
@@ -131,6 +132,8 @@ def _draw_line(
 ) -> LinearPart:
     if not isinstance(recipe.params, LineParams):
         raise TypeError("these are not the settings of a line")
+    if one.weight is not None:
+        raise ValueError("only the trees can learn from weighted payments")
     return fit_line(
         registry,
         recipe.features,
@@ -162,7 +165,8 @@ def _calibrate(
     )
     raw = model.raw(log.values[chosen.row][:, log.columns(recipe.features)])
     return {
-        kind: fit_calibration(kind, raw, chosen.target) for kind in settings.calibration.methods
+        kind: fit_calibration(kind, raw, chosen.target, chosen.weight)
+        for kind in settings.calibration.methods
     }
 
 

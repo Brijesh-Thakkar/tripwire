@@ -115,6 +115,7 @@ class Records:
                 by_analyst=np.array([label.source == "analyst" for label in known], dtype=np.bool_),
                 known_ms=np.array([label.label_known_at for label in known], dtype=np.int64),
             ),
+            chance=self.chance[:n],
         )
 
 
