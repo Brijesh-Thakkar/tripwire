@@ -95,11 +95,16 @@ def test_online_payments_go_to_online_shops(world: World, payments: Payments) ->
     assert (world.merchants.category[payments.merchant] == payments.category).all()
 
 
-def test_customers_return_to_favourite_shops(payments: Payments) -> None:
-    """The busiest card's top ten shops would get far less if every shop were picked anew."""
-    busiest = np.bincount(payments.card).argmax()
-    visits = np.sort(np.bincount(payments.merchant[payments.card == busiest]))[::-1]
-    assert visits[:10].sum() / visits.sum() > 0.3
+def test_customers_return_to_favourite_shops() -> None:
+    """Count payments at a shop the card uses more than once, with favourites and without."""
+    shares = []
+    for favourite_share in (0.7, 0.0):
+        config = small(300, 60, {"shops": {"favourite_share": favourite_share}})
+        payments = plan_payments(build_world(config, seed=1))
+        pairs = np.stack([payments.card, payments.merchant])
+        _, visits = np.unique(pairs, axis=1, return_counts=True)
+        shares.append(visits[visits > 1].sum() / visits.sum())
+    assert shares[0] > shares[1] + 0.1
 
 
 def test_payment_numbers_are_unique(payments: Payments) -> None:

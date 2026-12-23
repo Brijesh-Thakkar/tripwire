@@ -101,12 +101,11 @@ def test_time_is_sorted_and_ties_have_a_fixed_order(public: pl.DataFrame) -> Non
     assert order.equals(order.sort("time_ms", "payment_id"))
 
 
-def test_ties_follow_the_payment_id(world: World, payments: Payments) -> None:
+def test_ties_follow_the_payment_id(world: World) -> None:
     """Real ties are rare, so all times are made equal here."""
-    ids = payment_ids(world, payments)
-    tied = Payments.of(3, card=[0, 1, 2], source=0, time_ms=5)
-    table = public_table(world, tied, ids[:3])
-    assert table["payment_id"].to_list() == sorted(ids[:3])
+    tied = Payments.of(9, card=np.arange(9), time_ms=5)
+    ids = payment_ids(world, tied)
+    assert public_table(world, tied, ids)["payment_id"].to_list() == sorted(ids)
 
 
 def test_facts_reach_the_right_payment(

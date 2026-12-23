@@ -14,12 +14,8 @@ Kind = Literal["world", "card", "merchant", "household", "hostel"]
 
 def digest(size: int, *parts: str | int) -> bytes:
     """Hash the parts. Each carries its type and length, so no two lists look the same."""
-    hasher = hashlib.blake2b(digest_size=size)
-    for part in parts:
-        data = str(part).encode()
-        hasher.update(f"{type(part).__name__}:{len(data)}:".encode())
-        hasher.update(data)
-    return hasher.digest()
+    named = "".join([f"{type(part).__name__}:{len(str(part))}:{part}" for part in parts])
+    return hashlib.blake2b(named.encode(), digest_size=size).digest()
 
 
 class Streams:
@@ -29,4 +25,4 @@ class Streams:
     def get(self, kind: Kind, number: int, purpose: str) -> np.random.Generator:
         """Return this stream from its beginning. The same arguments give the same numbers."""
         key = digest(16, "stream", self.seed, kind, number, purpose)
-        return np.random.Generator(np.random.Philox(key=int.from_bytes(key, "big")))
+        return np.random.Generator(np.random.Philox(key=np.frombuffer(key, dtype="<u8")))

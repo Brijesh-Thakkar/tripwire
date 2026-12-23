@@ -4,7 +4,7 @@ from dataclasses import dataclass, fields, replace
 from typing import Any, Self
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from sim.clock import DAY, HOUR, MINUTE
 from sim.people import Card
@@ -58,21 +58,22 @@ class Payments:
     def of(cls, count: int, **values: ArrayLike) -> Self:
         """Build `count` payments. A single value is repeated. A field left out is zero or false."""
         columns: dict[str, Any] = {}
-        for field in fields(cls):
-            kind = np.bool_ if field.type is Bools else np.int64
-            columns[field.name] = np.broadcast_to(
-                np.asarray(values.pop(field.name, 0), dtype=kind), count
-            )
+        for name, kind in COLUMNS.items():
+            column: NDArray[Any] = np.empty(count, dtype=kind)
+            column[:] = values.pop(name, 0)
+            columns[name] = column
         assert not values, f"unknown fields: {sorted(values)}"  # noqa: S101
         return cls(**columns)
 
     @classmethod
     def join(cls, parts: list[Self]) -> Self:
-        names = [field.name for field in fields(cls)]
-        return cls(**{name: np.concatenate([getattr(p, name) for p in parts]) for name in names})
+        return cls(**{name: np.concatenate([getattr(p, name) for p in parts]) for name in COLUMNS})
 
     def where(self, keep: Bools) -> Self:
-        return type(self)(**{f.name: getattr(self, f.name)[keep] for f in fields(self)})
+        return type(self)(**{name: getattr(self, name)[keep] for name in COLUMNS})
+
+
+COLUMNS = {f.name: np.bool_ if f.type is Bools else np.int64 for f in fields(Payments)}
 
 
 class Planner:

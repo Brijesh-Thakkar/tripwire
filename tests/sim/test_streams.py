@@ -69,9 +69,9 @@ def test_the_numbers_have_not_changed() -> None:
     assert np.rint(rng.normal(0, 1_000, 3)).tolist() == EXPECTED_NORMAL
 
 
-EXPECTED_INTEGERS = [767, 264, 669, 737, 585]
-EXPECTED_POISSON = [2, 1, 3, 1, 6]
-EXPECTED_NORMAL = [-429.0, -1649.0, 608.0]
+EXPECTED_INTEGERS = [509, 679, 43, 724, 435]
+EXPECTED_POISSON = [6, 3, 2, 3, 3]
+EXPECTED_NORMAL = [120.0, 384.0, 230.0]
 
 
 def test_only_streams_py_makes_random_numbers() -> None:
