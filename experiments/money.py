@@ -7,8 +7,10 @@ answers. A test proves that this gives the same result as a run from the beginni
 """
 
 import copy
+import gc
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -99,12 +101,29 @@ class FirstRun:
         return self.bank.fallback(payment)
 
 
+@contextmanager
+def no_garbage_search() -> Iterator[None]:
+    """Stop Python from searching millions of living objects for cycles, again and again.
+
+    Objects without cycles are freed as always. The search runs once at the end.
+    """
+    was_on = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_on:
+            gc.enable()
+        gc.collect()
+
+
 def loop(
     plan: Plan, make: Callable[[Scorer], Policy], economics: Economics, from_day: int
 ) -> tuple[Scorer, float, tuple[Label, ...]]:
     """Run one policy. The labels are those of the whole run, each with the time it arrived."""
     begin, scorer = time.monotonic(), Scorer(economics, from_day)
-    run = run_world(plan, make(scorer), economics, scorer)
+    with no_garbage_search():
+        run = run_world(plan, make(scorer), economics, scorer)
     return scorer, time.monotonic() - begin, run.labels.known_at(2**62)
 
 
