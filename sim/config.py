@@ -275,6 +275,7 @@ class Fraud(Settings):
     new_types_from_day: Annotated[int, Field(ge=0)]
     copy_share: Share
     mobile_share: Share
+    stopped_share: Annotated[float, Field(ge=0, lt=1)]
     more_share: Share
     more_max: Annotated[int, Field(ge=0)]
     more_minutes: PositiveRange

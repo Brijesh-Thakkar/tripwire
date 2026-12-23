@@ -155,6 +155,8 @@ new_types = false        # F7 and F8 exist in test worlds only. Their share goes
 new_types_from_day = 80  # PRD section 4: after the first training
 copy_share = 0.4         # of attackers use the victim's usual shops and hours, to blend in
 mobile_share = 0.6       # of attackers sit behind a mobile address that many customers share
+stopped_share = 0.12     # of F1, F2, F4, F5 and F8 never happens: the card was reported first, or the
+                         # world ended. Measured with everything approved, so that rate is reached
 more_share = 0.3         # chance that a success leads to one more payment
 more_max = 3             # further payments in a row, so one lucky card is not emptied for ever
 more_minutes = [2, 180]  # the wait before it: a thief hurries, but checks that it worked

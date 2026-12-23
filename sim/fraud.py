@@ -44,9 +44,13 @@ class Attempt:
 
 
 def expected_chain(world: World) -> float:
-    """Return the payments that one planned payment becomes when everything is approved."""
+    """Return the payments that one planned payment becomes when everything is approved.
+
+    Success leads to more, but a report by the customer stops the rest.
+    """
     fraud = world.config.fraud
-    return float(sum(fraud.more_share**step for step in range(fraud.more_max + 1)))
+    chain = sum(fraud.more_share**step for step in range(fraud.more_max + 1))
+    return float(chain * (1 - fraud.stopped_share))
 
 
 def expected_drain(world: World) -> float:
