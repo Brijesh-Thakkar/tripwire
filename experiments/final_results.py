@@ -15,7 +15,7 @@ from engine.features.values import rupees
 from engine.strict import Strict
 from experiments.exploration import block_precision, blocks_of
 from experiments.measure import Interval, load_model_gates, paired_interval
-from experiments.money_results import exploration_part
+from experiments.money_results import exploration_part, review_part
 from experiments.money_tables import NAMES, Tables, pooled_false_alarms, saving, signed
 from experiments.results_dev import loss_errors
 from sim.config import CONFIG_DIR
@@ -170,6 +170,7 @@ def write_final_results(found: Mapping[str, Any]) -> str:
         "",
         *tables.summary(),
         *tables.against("D3", ["nothing", "D0", "D1", "D2"]),
+        *review_part(tables),
         "### World by world",
         "",
         *tables.by_world(),

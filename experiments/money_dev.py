@@ -1,7 +1,7 @@
 """Runs every policy on the development worlds, in the closed loop (`make money-dev`).
 
-Three kinds of job: every policy with exploration and the red team, other prices, and other numbers
-of review slots (DEC-6). Finished jobs stay in out/money-dev/, so a stopped run continues.
+Four kinds of job: every policy and exploration, the red team in one world, other prices, and other
+numbers of review slots (DEC-6). Finished jobs stay in out/money-dev/, so a stopped run continues.
 """
 
 import argparse
@@ -32,7 +32,7 @@ from learning.settings import load_settings
 from sim.config import SimConfig, load_seeds, load_world
 
 OUT = REPO / "out" / "money-dev"
-SENSITIVE_WORLDS = 2  # the first of the development worlds, to stay under an hour
+SENSITIVE_WORLDS = 3  # the first of the development worlds, to stay under 45 minutes
 # DEC-6. One value changes at a time. The default of each is one of the main runs.
 PRICES: tuple[tuple[str, float], ...] = (
     ("loss_share", 0.5),
@@ -47,13 +47,15 @@ SLOTS = (0, 10, 100)
 
 
 def money_world(config: SimConfig, seed: int, out: Path) -> None:
+    write_json(out / "world.json", whole_world(start_world(config, seed, out), seed, str(seed)))
+
+
+def red_world(config: SimConfig, seed: int, out: Path) -> None:
     runs = start_world(config, seed, out)
     settings = runs.settings("D3")
-    red = {
-        "on": attack(runs, settings),
-        "off": attack(runs, without_defence(settings)),
-    }
-    write_json(out / "world.json", whole_world(runs, seed, str(seed)) | {"red_team": red})
+    parts = {"on": settings, "off": without_defence(settings)}
+    found = {name: attack(runs, one) for name, one in parts.items()}
+    write_json(out / "red.json", found | {"world": str(seed)})
 
 
 def short(done: Finished) -> dict[str, Any]:
@@ -98,6 +100,10 @@ def money_jobs(config: SimConfig, seeds: Sequence[int]) -> list[Job]:
     return [job(f"money-{s}", config, s, partial(money_world, config, s)) for s in seeds]
 
 
+def red_job(config: SimConfig, seed: int) -> Job:
+    return job(f"red-{seed}", config, seed, partial(red_world, config, seed))
+
+
 def sensitivity_jobs(config: SimConfig, seeds: Sequence[int]) -> list[Job]:
     jobs = []
     for s in seeds:
@@ -136,6 +142,9 @@ def main(arguments: Sequence[str] | None = None) -> None:
         "worlds": [read_json(pieces.folder(one.name) / "world.json") for one in jobs]
     }
     if not options.only_policies:
+        red = red_job(config, seeds[0])
+        pieces.run("Red team, in one world", [red])
+        found["red_team"] = read_json(pieces.folder(red.name) / "red.json")
         few = seeds[:SENSITIVE_WORLDS]
         more = sensitivity_jobs(config, few)
         pieces.run("Other prices and other numbers of review slots", more)

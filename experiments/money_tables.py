@@ -196,7 +196,7 @@ class Tables:
     def blindness(self) -> list[str]:
         """Average precision and predicted loss of each time between two trainings."""
         rows = []
-        for policy in ("D1", "D2", "D3"):
+        for policy in ("D1", "D1R", "D2", "D3"):
             for number, first in enumerate(self.worlds[0]["periods"][policy]):
                 every = [world["periods"][policy][number] for world in self.worlds]
                 row = [NAMES[policy], str(first["from_day"])]

@@ -15,6 +15,18 @@ from experiments.redteam import ATTACKERS, CARDS, TRIES
 LABEL = "*Development worlds, simulated rupees.*"
 
 
+def review_part(tables: Tables) -> list[str]:
+    """Is the lead of D3 the cost rule, or only the review team?"""
+    return [
+        "D1R is D1 with a review band below its cut-off, tuned in the same way. It is here for "
+        "information and decides no gate. D1R against D1 shows what having reviewers is worth, and "
+        "D3 against D1R what the cost rule adds to that.",
+        "",
+        *tables.against("D1R", ["D1"]),
+        *tables.against("D3", ["D1R"]),
+    ]
+
+
 def settings_rows(tables: Tables) -> list[str]:
     rows = []
     for world in tables.worlds:
@@ -69,6 +81,7 @@ def write_money_results(found: Mapping[str, Any], confidence: float) -> str:
         "",
         *tables.against("D3", ["nothing", "D0", "D1", "D2"]),
         *tables.against("D2", ["D1"]),
+        *review_part(tables),
         *tables.against("D1", ["D0"]),
         *tables.by_world(),
         "### Where the money goes",
@@ -94,7 +107,7 @@ def write_money_results(found: Mapping[str, Any], confidence: float) -> str:
         *blind_verdicts(tables),
         "",
         *exploration_part(tables),
-        *red_team_part(tables),
+        *(red_team_part(tables, found["red_team"]) if "red_team" in found else []),
         *(sensitivity_part(tables, found) if "sensitivity" in found else []),
         "## Time and memory",
         "",
@@ -184,12 +197,10 @@ def exploration_part(tables: Tables) -> list[str]:
     ]
 
 
-def red_team_part(tables: Tables) -> list[str]:
-    if "red_team" not in tables.worlds[0]:
-        return []
+def red_team_part(tables: Tables, red: Mapping[str, Any]) -> list[str]:
     rows = []
     for part, name in (("off", "Off"), ("on", "On")):
-        found = [world["red_team"][part] for world in tables.worlds]
+        found = [red[part]]
         stolen = [paise for one in found for paise in one["stolen_paise"]]
         tries = sum(sum(one["tries"]) for one in found)
         rows.append(
@@ -204,16 +215,14 @@ def red_team_part(tables: Tables) -> list[str]:
                 f"{sum(one['held'] for one in found) / tries:.0%}",
             ]
         )
-    ratio = [
-        np.mean([p for w in tables.worlds for p in w["red_team"][part]["stolen_paise"]])
-        for part in ("on", "off")
-    ]
+    ratio = [np.mean(red[part]["stolen_paise"]) for part in ("on", "off")]
     head = ["Defence of SEC-4", "Stolen for each card, mean", "Median", "Most", "Nothing stolen"]
     return [
         "## Red team",
         "",
-        f"{ATTACKERS} attackers in each world, each with {CARDS} stolen cards and up to {TRIES} "
-        "tries. They see only approved or declined, change only amount, timing, device, merchant "
+        f"{ATTACKERS} attackers in world {red['world']}, each with {CARDS} stolen cards and up "
+        f"to {TRIES} tries. They see only approved or declined, change only amount, timing, device, "
+        "merchant "
         "and address, and go on with what works best. D3 decides. The defence is the one of "
         "SEC-4: from the third refusal within a day on, each one raises the risk. With it off, the "
         "model still sees refusals among its features. An analyst's refusal looks like a decline.",
