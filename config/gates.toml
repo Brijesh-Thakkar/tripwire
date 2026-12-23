@@ -17,4 +17,5 @@ band_loss_error_max = 0.25    # and in each amount band, pooled over worlds
 # first result, near the amounts of the decision table in section 7 of docs/PRD.md.
 band_edges_paise = [50_000, 200_000, 500_000, 1_000_000]
 false_alarm_points = [0.001, 0.005, 0.01] # ML-3
+rules_false_alarms = 0.005    # D0 is tuned to touch at most this share of genuine payments (DEC-1)
 cards_per_day = [30, 100]     # ML-3: the review team's day, and a team three times as large

@@ -152,11 +152,12 @@ def search(
     seed: int,
 ) -> list[Trial]:
     costs = Outcomes.of(payments, economics, book.last_resort)
-    fits = payments.fits.astype(np.int64)
     found = []
     for number in range(trials):
         points = draw_points(book, seed, number)
-        scores: Ints = fits @ np.array([points[name] for name in book.names], dtype=np.int64)
+        scores = np.zeros(len(payments.day), dtype=np.int64)
+        for place, name in enumerate(book.names):
+            scores[payments.fits[:, place]] += points[name]
         hold, block, cost, rate = best_cut_offs(
             scores, payments, costs, economics.reviews_per_day, book.point_step, false_alarms
         )
