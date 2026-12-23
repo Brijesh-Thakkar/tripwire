@@ -221,11 +221,11 @@ def red_team_part(tables: Tables, red: Mapping[str, Any]) -> list[str]:
         "## Red team",
         "",
         f"{ATTACKERS} attackers in world {red['world']}, each with {CARDS} stolen cards and up "
-        f"to {TRIES} tries. They see only approved or declined, change only amount, timing, device, "
-        "merchant "
-        "and address, and go on with what works best. D3 decides. The defence is the one of "
-        "SEC-4: from the third refusal within a day on, each one raises the risk. With it off, the "
-        "model still sees refusals among its features. An analyst's refusal looks like a decline.",
+        f"to {TRIES} tries. They see only approved or declined, change only amount, timing, "
+        "device, merchant and address, and go on with what works best. D3 decides. The "
+        "defence is the one of SEC-4: from the third refusal within a day on, each one raises "
+        "the risk. With it off, the model still sees refusals among its features. An "
+        "analyst's refusal looks like a decline.",
         "",
         *tables.table([*head, "Tries", "Declined", "Held for review"], rows),
         f"With the defence on, the attackers stole {ratio[0] / ratio[1] - 1:+.0%} for each card.",
