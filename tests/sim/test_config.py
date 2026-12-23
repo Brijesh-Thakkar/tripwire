@@ -142,6 +142,14 @@ def test_ranges_must_rise(low: int, high: int) -> None:
             "must not overlap",
         ),
         ({"shipping": {"festival_differs_share": 0.9}}, "share of payments that ship"),
+        ({"fraud": {"rate": 1.0}}, "less than 1"),
+        ({"fraud": {"mix": {"F9": 0.1}}}, "a share for each of F1"),
+        ({"fraud": {"mix": {"F3": 0}}}, "F4 follows F3"),
+        (
+            {"fraud": {"mix": dict.fromkeys(("F1", "F2", "F3", "F4", "F5", "F6"), 0)}},
+            "not new needs a share",
+        ),
+        ({"fraud": {"new_types": True, "new_types_from_day": 120}}, "inside the world"),
     ],
 )
 def test_impossible_values_are_refused(changes: dict[str, Any], message: str) -> None:
@@ -183,3 +191,17 @@ def test_bad_seed_files_are_refused(tmp_path: Path, text: str) -> None:
     file.write_text(text, encoding="utf-8")
     with pytest.raises(ValidationError):
         load_seeds(file)
+
+
+def test_fraud_shares_match_the_plan() -> None:
+    planned = {"F1": 20, "F2": 12, "F3": 26, "F4": 9, "F5": 15, "F6": 10, "F7": 5, "F8": 3}
+    shares = load_config({"fraud": {"new_types": True}}).fraud.shares
+    assert {kind: round(100 * share, 9) for kind, share in shares.items()} == planned
+
+
+def test_new_fraud_types_give_their_share_to_the_others() -> None:
+    fraud = load_config().fraud
+    assert not fraud.new_types
+    assert set(fraud.shares) == {"F1", "F2", "F3", "F4", "F5", "F6"}
+    assert sum(fraud.shares.values()) == pytest.approx(1)
+    assert fraud.shares["F1"] / fraud.shares["F2"] == pytest.approx(20 / 12)

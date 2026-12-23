@@ -142,3 +142,90 @@ median_paise = [50_000, 100_000]
 small_paise = 5_000        # "small" means under 50 rupees
 small_share = [0.04, 0.06]
 relative_miss = 0.10       # "about": a measured rate within a tenth of its target
+fraud_rate = [0.002, 0.004] # gate G1
+
+# ---------------------------------------------------------------------------------------------
+# Fraud. PRD section 4 describes the eight types. The numbers below are our assumptions, chosen
+# from that description before any rule or model existed.
+# ---------------------------------------------------------------------------------------------
+
+[fraud]
+rate = 0.003             # of all payments when everything is approved: the middle of 0.2% to 0.4%
+new_types = false        # F7 and F8 exist in test worlds only. Their share goes to the others here
+new_types_from_day = 80  # PRD section 4: after the first training
+copy_share = 0.4         # of attackers use the victim's usual shops and hours, to blend in
+mobile_share = 0.6       # of attackers sit behind a mobile address that many customers share
+more_share = 0.3         # chance that a success leads to one more payment
+more_max = 3             # further payments in a row, so one lucky card is not emptied for ever
+more_minutes = [2, 180]  # the wait before it: a thief hurries, but checks that it worked
+
+[fraud.mix] # share of fraud payments
+F1 = 0.20 # account takeover, new device: the classic case
+F2 = 0.12 # account takeover, same device: needs control of the phone, so it is rarer
+F3 = 0.26 # card testing: many tiny payments, so a large share of the count and little value
+F4 = 0.09 # cash-out after testing: few payments, large ones
+F5 = 0.15 # ring
+F6 = 0.10 # first-party fraud
+F7 = 0.05 # slow drain
+F8 = 0.03 # compromised merchant
+
+# payments: planned for each card, before the further ones above. within_hours: from first to last.
+# times_usual: the median amount against the card's usual amount. sigma: spread of the log amount.
+# shipping_differs: chance that the goods go to another city.
+[fraud.takeover] # F1
+payments = [2, 5]
+within_hours = 6       # before the owner notices
+times_usual = 2.5      # larger than usual, but inside what genuine customers pay
+sigma = 0.9
+shipping_differs = 0.3 # the thief wants the goods, though many buy things that need no parcel
+
+[fraud.same_device] # F2
+payments = [2, 4]
+within_hours = 12       # no hurry: the bank sees the usual phone
+times_usual = 2.0
+sigma = 0.9
+shipping_differs = 0.15 # fewer parcels, more transfers to accounts of the thief
+
+[fraud.testing] # F3
+cards = [15, 45]         # a bought list of card numbers
+gap_seconds = [2, 15]    # one device works through the list
+second_test_share = 0.2  # of cards are tried twice
+tiny_share = 0.55        # of tests are tiny. The rest look like an ordinary purchase, to blend in
+check_share = 0.5        # of tiny tests are one or two rupees, the same as a genuine card check
+tiny_median_paise = 2_000 # the other tiny tests buy the cheapest thing in an online shop
+tiny_sigma = 0.5
+
+[fraud.cash_out] # F4
+payments = [1, 3]      # a few
+within_hours = 5
+after_hours = [2, 48]  # after the test that worked
+times_usual = 3.0      # large
+sigma = 1.0
+shipping_differs = 0.35 # goods to resell
+
+[fraud.ring] # F5
+devices = [2, 5]
+cards = [8, 40]
+merchants = [1, 3]      # colluding
+days = [3, 14]
+payments = [1, 3]       # for each card
+within_hours = 24       # each card is used up before the next ones
+times_usual = 1.3       # against the merchant's own prices: large enough to pay, small enough to hide
+shipping_differs = 0.10 # the parcel may not even exist
+
+[fraud.drain] # F7
+days = 28               # four weeks, if nobody notices
+every_days = [2, 4]
+start_within_days = 12  # after new_types_from_day, so every drain fits into the world
+median_paise = 25_000   # about 250 rupees: easy to overlook
+sigma = 0.5
+
+[fraud.compromised] # F8
+cards = [10, 25]        # stolen at one shop and used
+used_within_days = 20   # the cards paid there in this many days before
+after_days = [1, 10]    # until the misuse elsewhere
+payments = [1, 3]
+within_hours = 8
+times_usual = 2.0
+sigma = 0.9
+shipping_differs = 0.25
