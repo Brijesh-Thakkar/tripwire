@@ -290,3 +290,12 @@ def test_a_world_without_a_genuine_payment_has_nothing_to_steal() -> None:
     world = build_world(small(400, 120, MUCH), seed=1)
     fraudsters = Fraudsters(world, Payments.of(0))
     assert fraudsters.plan(Attacker("F8", 0)) == []
+
+
+def test_fraud_needs_a_category_with_online_payments() -> None:
+    config = small(400, 30)
+    offline = {name: {"online_share": 0.0} for name in config.categories}
+    shut = {"categories": offline, "shipping": {"differs_share": 0, "festival_differs_share": 0}}
+    world = build_world(small(400, 30, shut), seed=1)
+    with pytest.raises(ValueError, match="fraud happens online"):
+        Fraudsters(world, Payments.of(0))
