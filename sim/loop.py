@@ -17,7 +17,7 @@ from sim.clock import DAY, MINUTE
 from sim.economics import Economics
 from sim.fraud import Attempt, Fraudsters, denied_payments, plan_attackers, plan_fraud
 from sim.labels import Label, LabelHistory
-from sim.payments import plan_payments
+from sim.payments import Payments, plan_payments
 from sim.policy import Action, Policy
 from sim.reactions import Reactions
 from sim.records import PublicPayment
@@ -57,6 +57,8 @@ class Plan:
     """What everybody intends to do, before any decision. Every policy faces the same plan."""
 
     world: World
+    genuine: Payments
+    ids: pl.Series  # of the genuine payments
     fraudsters: Fraudsters
     public: pl.DataFrame  # the genuine payments, in order of time
     denied: dict[str, str]  # F6: the payments to be denied, with the name of their customer
@@ -80,6 +82,8 @@ def plan_world(world: World) -> Plan:
     fraudsters = Fraudsters(world, genuine)
     return Plan(
         world=world,
+        genuine=genuine,
+        ids=ids,
         fraudsters=fraudsters,
         public=public_table(world, genuine, ids),
         denied={

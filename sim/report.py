@@ -1,4 +1,4 @@
-"""Builds one development world and writes out/sim-report.md. Every number comes from that run."""
+"""Runs one development world and writes out/sim-report.md. Every number comes from that run."""
 
 import argparse
 import resource
@@ -12,9 +12,13 @@ import polars as pl
 
 from sim.clock import DAY, HOUR
 from sim.config import SimConfig, load_seeds, load_world
-from sim.payments import CHANNELS, IN_SHOP, SHOPPING, Payments, plan_payments
+from sim.economics import load_economics
+from sim.labels import Label
+from sim.loop import Plan, plan_world
+from sim.payments import CHANNELS, IN_SHOP, SHOPPING, Payments
+from sim.scorer import Result, best_possible, do_nothing
 from sim.shops import Bools, Ints
-from sim.tables import fingerprint, hidden_table, payment_ids, public_table
+from sim.tables import fingerprint, hidden_table
 from sim.world import World, build_world
 
 OUT = Path(__file__).resolve().parents[1] / "out" / "sim-report.md"
@@ -22,6 +26,7 @@ OUT = Path(__file__).resolve().parents[1] / "out" / "sim-report.md"
 
 @dataclass(frozen=True)
 class Built:
+    plan: Plan
     world: World
     payments: Payments
     public: pl.DataFrame
@@ -33,14 +38,15 @@ class Built:
 def build(config: SimConfig, seed: int) -> Built:
     start = time.perf_counter()
     world = build_world(config, seed)
-    payments = plan_payments(world)
-    ids = payment_ids(world, payments)
-    public = public_table(world, payments, ids)
-    hidden = hidden_table(world, payments, ids)
+    plan = plan_world(world)
     seconds = time.perf_counter() - start
-    # Linux gives the highest memory of this process so far in kilobytes.
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1_000
-    return Built(world, payments, public, hidden, seconds, peak)
+    hidden = hidden_table(world, plan.genuine, plan.ids)
+    return Built(plan, world, plan.genuine, plan.public, hidden, seconds, peak_megabytes())
+
+
+def peak_megabytes() -> float:
+    """Return the highest memory of this process so far. Linux gives it in kilobytes."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1_000
 
 
 @dataclass(frozen=True)
@@ -275,6 +281,145 @@ def per_thing(built: Built, column: str) -> Ints:
     return counts["cards"].to_numpy().astype(np.int64)
 
 
+@dataclass(frozen=True)
+class Policies:
+    """The closed loop with the two reference policies (SIM-9)."""
+
+    built: Built
+    nothing: Result
+    best: Result
+    seconds: float  # for planning and the first run together
+    peak_megabytes: float  # after the first run
+
+
+def run_policies(built: Built) -> Policies:
+    economics = load_economics()
+    start = time.perf_counter()
+    nothing = do_nothing(built.plan, economics)
+    seconds = built.seconds + time.perf_counter() - start
+    peak = peak_megabytes()
+    return Policies(built, nothing, best_possible(built.plan, economics), seconds, peak)
+
+
+def delay_checks(config: SimConfig, labels: Sequence[Label]) -> list[Check]:
+    """Compare the delay of customer reports with the curve in the settings."""
+    days = np.array(
+        [
+            (label.label_known_at - label.happened_ms) / DAY
+            for label in labels
+            if label.source == "customer" and label.value == "fraud"
+        ]
+    )
+    if not len(days):
+        return []
+    *points, (last_day, _) = config.labels.report_curve
+    return [
+        about(config, f"Reported within {day:.0f} days", share, float(np.mean(days <= day)))
+        for day, share in points
+    ] + [Check("Slowest report in days", f"by {last_day:.0f}", days.max(), 0, last_day, ".1f")]
+
+
+def write_fraud(policies: Policies) -> tuple[list[str], list[Check]]:
+    nothing, best, config = policies.nothing, policies.best, policies.built.world.config
+    accept, score = config.accept, nothing.score
+    genuine, fraud = score.genuine, score.fraud
+    low, high = accept.fraud_rate
+    # The labels known at the end of time, long after the world has ended.
+    labels = nothing.run.labels.known_at(10 * config.world.days * DAY + 1_000 * DAY)
+    checks = [
+        Check("Fraud, of all payments", "0.2% to 0.4%", score.fraud_rate, low, high, ".2%"),
+        *delay_checks(config, labels),
+    ]
+    limits = [
+        Check(
+            "Seconds for one closed-loop world",
+            f"under {accept.loop_seconds}",
+            policies.seconds,
+            0,
+            accept.loop_seconds,
+            ",.0f",
+        ),
+        Check(
+            "Peak memory in MB",
+            f"under {accept.loop_megabytes:,}",
+            policies.peak_megabytes,
+            0,
+            accept.loop_megabytes,
+            ",.0f",
+        ),
+    ]
+    header = ["What", "Target", "Measured", "Accepted", "Result"]
+    lines = ["## Fraud, with every payment approved (simulated)", ""]
+    lines += ["Fraud is more common here than in life, so that tests have enough cases.", ""]
+    lines += table(header, [check.row() for check in checks])
+
+    shares = config.fraud.shares
+    kinds = [kind for kind in shares if kind in score.by_type]
+    lines += ["One world has few attackers, so shares move from seed to seed.", ""]
+    lines += table(
+        ["Type", "Payments", "Rate", "Share of fraud", "Planned share", "Value (simulated)"],
+        [
+            [
+                kind,
+                f"{(tally := score.by_type[kind]).count:,}",
+                f"{tally.count / (genuine.count + fraud.count):.4%}",
+                f"{tally.count / fraud.count:.1%}",
+                f"{shares[kind]:.1%}",
+                rupees(tally.paise),
+            ]
+            for kind in kinds
+        ],
+    )
+
+    seen = nothing.run.payments.join(nothing.scorer.frauds(), on="payment_id", how="left")
+    points = (1, 10, 25, 50, 75, 90, 99)
+    rows = []
+    for name, chosen in [
+        ("Genuine", pl.col("kind").is_null()),
+        *((kind, pl.col("kind") == kind) for kind in kinds),
+    ]:
+        amounts = seen.filter(chosen)["amount_paise"].to_numpy()
+        rows.append([name, *(rupees(a) for a in percentiles(amounts, points))])
+    lines += ["### Amounts beside genuine ones (simulated)", ""]
+    lines += table(["Percentile", *(f"{p}%" for p in points)], rows)
+
+    each = seen.filter(pl.col("kind").is_not_null() & (pl.col("kind") != "F6"))
+    used = each.group_by("kind", "attacker").agg(
+        pl.col("device_id").n_unique().alias("devices"), pl.col("card_id").n_unique().alias("cards")
+    )
+    lines += ["### Devices and cards of each attacker", ""]
+    lines += ["F6 is left out: real customers pay with their own devices.", ""]
+    rows = []
+    for kind in kinds:
+        mine = used.filter(kind=kind)
+        if mine.height:
+            row = [kind, f"{mine.height:,}"]
+            for column in ("devices", "cards"):
+                values = mine[column].to_numpy().astype(np.int64)
+                row += [f"{n}" for n in (*percentiles(values, (50,)), values.max())]
+            rows.append(row)
+    lines += table(["Type", "Attackers", "Devices, median", "most", "Cards, median", "most"], rows)
+
+    lines += ["## Floor and ceiling (simulated, SIM-9)", ""]
+    lines += ["Costs over the whole world, with the assumptions of config/economics.yaml.", ""]
+    names = ["fraud_losses", "claims", "lost_income", "annoyance", "reviews", "waiting", "total"]
+    both = nothing.score, best.score
+    lines += table(
+        ["Cost", "Do nothing", "Knows the truth"],
+        [
+            [name.replace("_", " ").capitalize(), *(rupees(getattr(s.costs, name)) for s in both)]
+            for name in names
+        ]
+        + [
+            ["Fraud value stopped", *(f"{s.fraud_value_stopped:.1%}" for s in both)],
+            ["Genuine payments blocked or held", *(f"{s.false_alarm_rate:.2%}" for s in both)],
+        ],
+    )
+    lines += ["## Speed", ""]
+    lines += table(header, [check.row() for check in limits])
+    return lines, [*checks, *limits]
+
+
 def write_report(built: Built, name: str, seed: int) -> str:
     world, payments = built.world, built.payments
     config = world.config
@@ -289,11 +434,12 @@ def write_report(built: Built, name: str, seed: int) -> str:
     lines = [
         "# Simulator report",
         "",
-        f"World `{name}`, seed {seed}. Everything is simulated: genuine payments only, as planned.",
+        f"World `{name}`, seed {seed}. Everything is simulated. Genuine payments come first, as "
+        "planned. Fraud follows, from runs of the closed loop.",
         "",
-        f"- Build time: {built.seconds:.1f} s",
+        f"- Time to plan everything: {built.seconds:.1f} s",
         f"- Peak memory of the process: {built.peak_megabytes:,.0f} MB",
-        f"- Payments: {len(payments):,}",
+        f"- Genuine payments: {len(payments):,}",
         f"- Cards: {len(world.cards):,}, of which {int((per_card > 0).sum()):,} paid at least once",
         f"- SHA-256 of the public table: `{fingerprint(built.public)}`",
         f"- SHA-256 of the hidden table: `{fingerprint(built.hidden)}`",
@@ -364,7 +510,9 @@ def write_report(built: Built, name: str, seed: int) -> str:
         ]
         lines += table([title, "Share", "Median amount (simulated)", "Online"], rows)
 
-    every = [*volume, *(c for pair in traits for c in pair), *behaviour]
+    fraud_lines, fraud_checks = write_fraud(run_policies(built))
+    lines += fraud_lines
+    every = [*volume, *(c for pair in traits for c in pair), *behaviour, *fraud_checks]
     missed = [check for check in every if not check.passes]
     lines += ["## Missed targets", ""]
     lines += [

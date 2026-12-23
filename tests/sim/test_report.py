@@ -6,15 +6,21 @@ from sim.config import SimConfig, load_config, load_world, parse_config
 from sim.report import Built, about, build, main, rupees, write_report
 
 
+def with_changes(changes: dict[str, dict[str, object]]) -> SimConfig:
+    tiny = load_world("tiny").model_dump(mode="json")
+    return parse_config(tiny | {name: tiny[name] | new for name, new in changes.items()})
+
+
 @pytest.fixture(scope="module")
 def tiny() -> Built:
-    return build(load_world("tiny"), seed=1001)
+    # The tiny world expects 4 frauds, so it gets more here.
+    return build(with_changes({"fraud": {"rate": 0.2}}), seed=1001)
 
 
 def test_the_report_has_every_part(tiny: Built) -> None:
     text = write_report(tiny, "tiny", 1001)
     for part in (
-        "Build time",
+        "Time to plan",
         "Peak memory",
         "SHA-256 of the public table",
         "| Mean |",
@@ -38,15 +44,17 @@ def test_the_report_has_every_part(tiny: Built) -> None:
         "Shipping city differs, festivals",
         "Volume in festival 2",
         "Hostels",
+        "Fraud, of all payments",
+        "| F3 |",
+        "Reported within 30 days",
+        "Devices and cards of each attacker",
+        "Do nothing",
+        "Knows the truth",
+        "Seconds for one closed-loop world",
         "Missed targets",
     ):
         assert part in text
     assert "imulated" in text
-
-
-def with_changes(changes: dict[str, dict[str, object]]) -> SimConfig:
-    tiny = load_world("tiny").model_dump(mode="json")
-    return parse_config(tiny | {name: tiny[name] | new for name, new in changes.items()})
 
 
 def test_a_missed_target_is_flagged() -> None:
@@ -63,6 +71,12 @@ def test_a_world_without_messy_behaviour_can_be_reported() -> None:
     text = write_report(build(config, seed=1), "calm", 1)
     assert "Amounts on trips" not in text
     assert "| Trip | 0.0% | 0.0% |" in text
+
+
+def test_a_world_without_fraud_can_be_reported() -> None:
+    text = write_report(build(with_changes({"fraud": {"rate": 0}}), seed=1), "honest", 1)
+    assert "| Fraud, of all payments | 0.2% to 0.4% | 0.00% |" in text
+    assert "Reported within" not in text
 
 
 def test_a_rate_passes_within_a_tenth_of_its_target() -> None:
