@@ -81,7 +81,8 @@ def test_the_band_of_d1r_is_the_cheapest_that_is_allowed() -> None:
 
     def allowed(hold: float, stop: float) -> bool:
         held = np.count_nonzero((PAST.p >= hold) & (PAST.p < stop))
-        return held <= slots and PAST.false_alarms(PAST.p >= hold) <= CONFIG.false_alarms
+        fair = PAST.false_alarms(PAST.p >= hold) <= CONFIG.false_alarms
+        return fair and int(held) <= slots
 
     hold, stop = settings.hold_from, settings.cut_off
     assert hold is not None and stop is not None and allowed(hold, stop)

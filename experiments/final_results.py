@@ -13,7 +13,7 @@ from pydantic import Field
 
 from engine.features.values import rupees
 from engine.strict import Strict
-from experiments.exploration import block_precision
+from experiments.exploration import block_precision, blocks_of
 from experiments.measure import Interval, load_model_gates, paired_interval
 from experiments.money_results import exploration_part
 from experiments.money_tables import NAMES, Tables, pooled_false_alarms, saving, signed
@@ -95,7 +95,7 @@ def money_gate(worlds: Sequence[World]) -> list[dict[str, Any]]:
     text = f"Real false-alarm rate of D3 at most {limits.false_alarm_max:.2%}, pooled"
     rows.append(condition(text, f"{alarms:.3%}", alarms <= limits.false_alarm_max))
     text = f"Exploration's estimate within {limits.exploration_error_max} of the true precision"
-    estimate = block_precision([world["exploration"] for world in worlds], confidence)
+    estimate = block_precision(blocks_of([world["exploration"] for world in worlds]), confidence)
     if estimate is None:
         rows.append(condition(text, "nothing went through, so no estimate", False))
     else:

@@ -8,7 +8,7 @@ import numpy as np
 from engine.decisions.explore import load_explore_config
 from engine.economics import load_economics
 from engine.features.values import rupees
-from experiments.exploration import block_precision
+from experiments.exploration import MAIN, block_precision, blocks_of
 from experiments.money_tables import NAMES, Tables, signed
 from experiments.redteam import ATTACKERS, CARDS, TRIES
 
@@ -104,29 +104,38 @@ def write_money_results(found: Mapping[str, Any], confidence: float) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+ESTIMATE_NAMES = {
+    "weighted": "Estimate by the bank, weighted outcomes only",
+    "robust": "Estimate by the bank, doubly robust",
+}
+
+
 def exploration_part(tables: Tables) -> list[str]:
     worlds = tables.worlds
     explored = [world["exploration"] for world in worlds]
-    found = block_precision(explored, tables.confidence)
+    blocks = blocks_of(explored)
     extra = [
         one["money"]["cost_paise"] - world["policies"]["D3"]["cost_paise"]
         for one, world in zip(explored, worlds, strict=True)
     ]
     share = sum(extra) / sum(world["policies"]["D3"]["cost_paise"] for world in worlds)
-    said = truth = error = "nothing went through, so no estimate"
-    if found:
-        said = f"{found.precision.mean:.3f} ({found.precision.low:.3f} to "
-        said += f"{found.precision.high:.3f})"
-        truth, error = f"{found.truth:.3f}", f"{found.error:+.3f}"
     config = load_explore_config()
     rows = [
-        ["Would-be blocks that exploration covers", f"{sum(o['covered'] for o in explored):,}"],
+        ["Would-be blocks that exploration covers", f"{len(blocks.p):,}"],
         ["All payments that D3 or an analyst refused", f"{sum(o['refused'] for o in explored):,}"],
-        ["Let through", f"{sum(o['let_through'] for o in explored):,}"],
-        ["of them fraud", f"{sum(o['let_through_frauds'] for o in explored):,}"],
-        ["Precision of the covered blocks, estimated by the bank", said],
-        ["The same, in truth", truth],
-        ["Error of the estimate", error],
+        ["Let through", f"{int(blocks.through.sum()):,}"],
+        ["of them fraud", f"{int((blocks.through & blocks.is_fraud).sum()):,}"],
+        ["True precision of the covered blocks", f"{blocks.is_fraud.mean():.3f}"],
+    ]
+    for method, name in ESTIMATE_NAMES.items():
+        found = block_precision(blocks, tables.confidence, method)
+        text = "nothing went through, so no estimate"
+        if found:
+            low, high = found.precision.low, found.precision.high
+            text = f"{found.precision.mean:.3f} ({low:.3f} to {high:.3f}), "
+            text += f"error {found.error:+.3f}"
+        rows.append([name + (", used by gate G4" if method == MAIN else ""), text])
+    rows += [
         ["Extra cost of a world with exploration", signed(float(np.mean(extra)))],
         ["The same, as a share of the cost of D3", f"{share:+.1%}"],
     ]

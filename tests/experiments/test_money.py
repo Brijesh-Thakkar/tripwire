@@ -16,7 +16,7 @@ from engine.economics import load_economics
 from engine.features.registry import load_registry
 from experiments.bank import Bank, Learning, fit, refused_before
 from experiments.bridge import first_day_ms
-from experiments.exploration import explored_facts, simulation_key
+from experiments.exploration import blocks_of, explored_facts, simulation_key
 from experiments.gate_models import judge_models
 from experiments.money import (
     NOTHING,
@@ -264,7 +264,12 @@ def test_exploration_lets_some_blocks_through_and_saves_the_chance(
     assert bank.records.amount_paise[:n][covered].max() <= 500_000
     assert not finished["D2"].bank.explored
     found = explored_facts(runs, done)
-    assert found["covered"] == covered.sum() and found["let_through"] == approved.sum()
-    weights = 1 / bank.records.chance[:n][covered][approved]
-    assert sum(one[1] for one in found["by_card"]) == pytest.approx(weights.sum())
+    blocks = blocks_of([found])
+    assert blocks.through.tolist() == approved.tolist()
+    assert np.array_equal(blocks.chance, bank.records.chance[:n][covered])
+    # Every bit that a bank could not know is only in the truth.
+    assert not blocks.frauds[~blocks.through].any()
+    assert blocks.frauds[blocks.through & ~blocks.is_fraud].sum() == 0
+    weights = bank.records.log(REGISTRY.names, ()).weights(np.flatnonzero(covered))
+    assert weights is not None and set(weights[~approved].tolist()) == {1.0}
     json.dumps(found, allow_nan=False)

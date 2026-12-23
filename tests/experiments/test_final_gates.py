@@ -9,6 +9,13 @@ from experiments.measure import load_model_gates
 from experiments.money_tables import Tables
 
 
+def explored(let: float, through: int) -> dict[str, Any]:
+    """1,000 covered blocks of which 600 are fraud. The first ones went through."""
+    names = ("card", "p", "chance", "through", "frauds", "is_fraud")
+    rows = [(n, 0.6, 0.1, n < through, let, n % 10 < 6) for n in range(1_000)]
+    return {"blocks": dict(zip(names, map(list, zip(*rows, strict=True)), strict=True))}
+
+
 def world(
     *, d3: int = 80, m3: float = 0.8, touched: int = 5, let: float = 0.6, loss: int = 100
 ) -> dict[str, Any]:
@@ -25,12 +32,7 @@ def world(
             "M1": {"average_precision": 0.6},
             "M3": {"average_precision": m3, "bands": [[loss, 100]] * 5},
         },
-        "exploration": {
-            "covered": 1_000,
-            "covered_frauds": 600,
-            "by_card": [[let * 10, 10.0]] * 50,
-            "cards_without": 0,
-        },
+        "exploration": explored(let, through=100),
     }
 
 
@@ -85,7 +87,7 @@ def test_a_lead_that_could_be_luck_fails() -> None:
 def test_without_an_estimate_the_condition_fails() -> None:
     worlds = [world()] * 20
     for one in worlds:
-        one["exploration"] = {"covered": 9, "covered_frauds": 9, "by_card": [], "cards_without": 9}
+        one["exploration"] = explored(0.6, through=0)
     assert passed(money_gate(worlds)) == [True, True, True, False]
 
 

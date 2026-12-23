@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from engine.decisions.explore import Explorer, load_explore_config
 from engine.decisions.tune import daily_fraud_loss
@@ -19,10 +20,12 @@ from experiments.measure import Interval
 from experiments.money import Finished, WorldRuns, known_by
 from learning.calibrate import targets
 from learning.delay import estimate_delay
+from learning.log import Bools, Floats, Ints
 from learning.training_set import reported_fraud
 from sim.clock import DAY
 
 RESAMPLES = 2_000
+MAIN = "weighted"  # the estimate that gate G4 looks at
 
 
 def simulation_key(seed: int) -> bytes:
@@ -40,35 +43,83 @@ def explorer_of(runs: WorldRuns, seed: int) -> Explorer:
 
 
 def explored_facts(runs: WorldRuns, done: Finished) -> dict[str, Any]:
-    """Return what the bank could know on the last day, and the truth beside it."""
+    """Return what the bank could know on the last day, and the truth beside it.
+
+    `blocks` has one entry for each would-be block that exploration covers. No name of a payment or
+    card leaves this function: cards become numbers.
+    """
     bank = done.bank
     assert bank is not None  # noqa: S101 - only a policy explores
     end = runs.config.world.days * DAY
     log = bank.records.log(runs.registry.names, known_by(done.labels, end))
     rows = np.array(sorted(bank.explored), dtype=np.int64)
-    fraud = targets(
-        reported_fraud(log, end)[rows], end - log.time_ms[rows], estimate_delay(log, end)
-    )
-    through = log.approved[rows]
-    weight = np.where(through, 1 / bank.records.chance[rows], 0.0)
+    # A late report must not turn a fraud into a genuine payment. So each report that has arrived
+    # stands for those that are still to come, as in the calibration.
+    delay = estimate_delay(log, end)
+    age = end - log.time_ms[rows]
+    reported = reported_fraud(log, end)[rows]
     names = [one.decode() for one in log.ids[rows].tolist()]
-    is_fraud = np.array([name in done.fraud_kind for name in names], dtype=np.bool_)
-    cards: dict[str, list[float]] = {}
-    for row, w, y in zip(rows.tolist(), weight.tolist(), fraud.tolist(), strict=True):
-        one = cards.setdefault(bank.explored[row], [0.0, 0.0])
-        one[0] += w * y
-        one[1] += w
-    late = log.time_ms[: bank.records.count] >= runs.first_ms
-    refused = int(np.count_nonzero(late & ~log.approved))
+    numbers = {card: n for n, card in enumerate(sorted(set(bank.explored.values())))}
+    late = log.time_ms >= runs.first_ms
     return {
-        "covered": len(rows),
-        "covered_frauds": int(is_fraud.sum()),
-        "let_through": int(through.sum()),
-        "let_through_frauds": int((through & is_fraud).sum()),
-        "refused": refused,
-        "by_card": sorted(one for one in cards.values() if one[1]),
-        "cards_without": sum(not one[1] for one in cards.values()),
+        "refused": int(np.count_nonzero(late & ~log.approved)),
+        "report_share_by_day": delay.by_day.tolist(),
+        "blocks": {
+            "card": [numbers[bank.explored[row]] for row in rows.tolist()],
+            "time_ms": log.time_ms[rows].tolist(),
+            "amount_paise": log.amount_paise[rows].tolist(),
+            "p": bank.records.p[rows].tolist(),
+            "chance": bank.records.chance[rows].tolist(),
+            "through": log.approved[rows].tolist(),
+            "frauds": targets(reported, age, delay).tolist(),  # known to the bank only if through
+            "is_fraud": [name in done.fraud_kind for name in names],
+        },
     }
+
+
+@dataclass(frozen=True)
+class Blocks:
+    """The would-be blocks of several worlds that exploration covers."""
+
+    card: Ints  # no two worlds share a number
+    p: Floats
+    chance: Floats
+    through: Bools
+    frauds: Floats  # how many frauds each stands for, as far as the bank can tell. 0 if refused
+    is_fraud: Bools  # the truth
+
+
+def blocks_of(worlds: Sequence[Mapping[str, Any]]) -> Blocks:
+    parts = [world["blocks"] for world in worlds]
+    card = [number * 10**6 + np.array(one["card"], np.int64) for number, one in enumerate(parts)]
+
+    def join(name: str, kind: Any) -> NDArray[Any]:
+        return np.concatenate([np.array(one[name], dtype=kind) for one in parts])
+
+    through = join("through", np.bool_)
+    return Blocks(
+        card=np.concatenate(card),
+        p=join("p", np.float64),
+        chance=join("chance", np.float64),
+        through=through,
+        frauds=np.where(through, join("frauds", np.float64), 0.0),
+        is_fraud=join("is_fraud", np.bool_),
+    )
+
+
+def _weighted(sums: Floats) -> Floats:
+    """The plain weighted estimate: the weighted frauds by the weighted payments."""
+    result: Floats = sums[..., 0] / sums[..., 1]
+    return result
+
+
+def _robust(sums: Floats) -> Floats:
+    """The mean p of all covered blocks, corrected by the weighted errors of p where it is known."""
+    result: Floats = sums[..., 3] / sums[..., 4] + sums[..., 2] / sums[..., 4]
+    return result
+
+
+ESTIMATES = {"weighted": _weighted, "robust": _robust}
 
 
 @dataclass(frozen=True)
@@ -81,26 +132,26 @@ class Estimate:
         return self.precision.mean - self.truth
 
 
-def block_precision(worlds: Sequence[Mapping[str, Any]], confidence: float) -> Estimate | None:
-    """Pool the worlds. The interval draws whole cards again and again, inside each world.
+def block_precision(blocks: Blocks, confidence: float, method: str = MAIN) -> Estimate | None:
+    """Estimate which share of the covered blocks was right. The interval draws whole cards.
 
     Without a single payment that went through there is no estimate.
     """
-    if not any(world["by_card"] for world in worlds):
+    if not blocks.through.any():
         return None
-    rng = np.random.default_rng(6)
-    sums, drawn = np.zeros(2), np.zeros((RESAMPLES, 2))
-    for world in worlds:
-        cards = np.array(world["by_card"], dtype=np.float64).reshape(-1, 2)
-        sums += cards.sum(axis=0)
-        # Cards of which nothing went through can be drawn too. They add nothing.
-        count = len(cards) + world["cards_without"]
-        if len(cards):
-            for number in range(RESAMPLES):
-                picks = rng.integers(0, count, count)
-                drawn[number] += cards[picks[picks < len(cards)]].sum(axis=0)
-    truth = sum(w["covered_frauds"] for w in worlds) / sum(w["covered"] for w in worlds)
+    w = np.where(blocks.through, 1 / blocks.chance, 0.0)
+    columns = [w * blocks.frauds, w, w * (blocks.frauds - blocks.p), blocks.p, np.ones(len(w))]
+    _, place = np.unique(blocks.card, return_inverse=True)
+    cards = np.column_stack([np.bincount(place, weights=one) for one in columns])
+    rng, estimate = np.random.default_rng(6), ESTIMATES[method]
+    drawn = np.empty((RESAMPLES, cards.shape[1]))
+    for number in range(RESAMPLES):
+        drawn[number] = (
+            np.bincount(rng.integers(0, len(cards), len(cards)), minlength=len(cards)) @ cards
+        )
     kept = drawn[drawn[:, 1] > 0]
     tail = (1 - confidence) / 2
-    low, high = np.quantile(kept[:, 0] / kept[:, 1], [tail, 1 - tail]).tolist()
-    return Estimate(Interval(float(sums[0] / sums[1]), low, high), truth)
+    low, high = np.quantile(estimate(kept), [tail, 1 - tail]).tolist()
+    return Estimate(
+        Interval(float(estimate(cards.sum(axis=0))), low, high), float(blocks.is_fraud.mean())
+    )
