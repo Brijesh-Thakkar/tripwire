@@ -1,0 +1,77 @@
+# The hand-written rules (D0). Each rule that fits a payment adds its points. The rules, their
+# limits and the first points follow the fraud descriptions in section 4 of docs/PRD.md. Their author
+# had read the simulator's spec, so D0 is a stronger baseline than a bank would start with. The points
+# and the two cut-offs are tuned on the development worlds, and stand in config/chosen.json.
+#
+# when:   every condition must hold. A missing value (no history, no answer) never fits.
+# points: the hand-written start, which is also the first trial.
+# range:  what the search may try, in steps of point_step.
+
+point_step: 5
+last_resort: approve # a held payment that nobody reviewed: it was not bad enough to block
+
+rules:
+  - name: device_shared
+    when: [{feature: device_cards_1d, at_least: 4}]
+    points: 30
+    range: [0, 60]
+  - name: device_shared_by_many
+    when: [{feature: device_cards_7d, at_least: 8}]
+    points: 30
+    range: [0, 60]
+  - name: device_burst
+    when: [{feature: device_count_10m, at_least: 5}]
+    points: 20
+    range: [0, 60]
+  - name: device_tests_cards
+    when: [{feature: device_count_1h, at_least: 3}, {feature: device_tiny_share_1h, at_least: 0.5}]
+    points: 20
+    range: [0, 60]
+  - name: address_shared
+    when: [{feature: address_cards_1d, at_least: 5}]
+    points: 15
+    range: [0, 60]
+  - name: new_device
+    when: [{feature: device_new_for_card, at_least: 1}]
+    points: 15
+    range: [0, 60]
+  - name: new_device_and_large
+    when:
+      - {feature: device_new_for_card, at_least: 1}
+      - {feature: amount_to_card_mean_30d, at_least: 2}
+    points: 20
+    range: [0, 60]
+  - name: new_merchant_and_large
+    when:
+      - {feature: merchant_new_for_card, at_least: 1}
+      - {feature: amount_to_card_mean_30d, at_least: 3}
+    points: 10
+    range: [0, 60]
+  - name: largest_for_card
+    when: [{feature: amount_to_card_max_30d, at_least: 1.5}]
+    points: 10
+    range: [0, 60]
+  - name: large_amount
+    when: [{feature: amount_paise, at_least: 1000000}] # 10,000 rupees
+    points: 10
+    range: [0, 60]
+  - name: card_burst
+    when: [{feature: card_count_1h, at_least: 3}]
+    points: 10
+    range: [0, 60]
+  - name: night
+    when: [{feature: hour, at_most: 5}]
+    points: 5
+    range: [0, 60]
+  - name: risky_merchant
+    when: [{feature: merchant_fraud_rate, at_least: 0.01}] # several times the usual rate
+    points: 10
+    range: [0, 60]
+  - name: other_city
+    when: [{feature: shipping_matches, at_most: 0}]
+    points: 5
+    range: [0, 60]
+  - name: paid_in_a_shop
+    when: [{feature: channel, is: shop}]
+    points: -20
+    range: [-60, 0]

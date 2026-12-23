@@ -1,5 +1,6 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report seal-test-seeds secrets up down reset itest parity
+	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev \
+	seal-test-seeds secrets up down reset itest parity
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -32,7 +33,8 @@ types:
 test:
 	uv run --locked pytest --cov --numprocesses 4 --dist loadfile
 	uv run --locked coverage report --include='sim/*' --fail-under=90 --format=total
-	uv run --locked coverage report --include='engine/features/*' --fail-under=90 --format=total
+	uv run --locked coverage report --include='engine/*' --fail-under=90 --format=total
+	uv run --locked coverage report --include='learning/*' --fail-under=90 --format=total
 
 # The Worker's runtime types. Lint and type checks both read them.
 edge/worker-configuration.d.ts: edge/wrangler.jsonc package-lock.json
@@ -78,6 +80,12 @@ giveaway:
 # that each decision saw, as Parquet, in out/features/.
 feature-report:
 	uv run --locked python -m experiments.feature_report
+
+# Tunes the rules, trains and compares every model on the six development worlds, and writes
+# docs/results-dev.md and config/chosen.json. Takes about an hour the first time. A stopped run
+# continues, because finished pieces stay in out/train-dev/. Uses only memory above 3 GB free.
+train-dev:
+	uv run --locked python -u -m experiments.train_dev
 
 # The owner runs this once. It makes the secret test seeds and prints only their SHA-256 (SIM-7).
 seal-test-seeds:
