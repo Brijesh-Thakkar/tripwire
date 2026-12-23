@@ -94,4 +94,12 @@ So this condition of G4 can still fail by bad luck. That assumes that every test
 
 ## D3: attempts to improve it
 
-At most two are allowed. None so far.
+At most two were allowed. **None was used.** The first version of D3 beat D0 and D1 in all six development worlds (simulated: 41.9% and 29.2% cheaper, [money-dev.md](money-dev.md)), so there was no miss to repair, and each change made on these worlds would fit it closer to them.
+
+**Where that lead comes from.** D1R, one cut-off with a review band, is already 24.1% cheaper than D1. D3 is only 6.7% cheaper than D1R, with an interval of -1.0% to +15.7% over six worlds: not a clear win. So most of D3's lead over D1 comes from having reviewers, and not from the cost rule. Without reviews, the cost rule (D2) is 10.4% cheaper than one cut-off (+1.5% to +19.0%).
+
+## Exploration costs more than its budget (2026-12-24)
+
+Known before the final evaluation, and not changed. In the six development worlds D3 with exploration costs 14.1% more (simulated), from -11.7% to +57.2% between worlds, while only 31 to 54 small payments went through in each. Those payments cannot cost that much. The other cause is the training that follows (EXP-5): a fraud with p close to 1 goes through with a chance of 1%, so it counts 100 times. A few of them bend the calibration. In world 1006 the model of days 89 to 102 then predicted 35% of the real fraud loss, on the payments of the D0 run, and 92% without exploration. Its average precision hardly moved.
+
+The daily budget limits what the let-through payments cost. It does not limit this. A limit on the weights would trade some bias for less noise. It was not tried, because the rates and the weights are fixed by the PRD, and because exploration is off in the headline comparison (EXP-6).
