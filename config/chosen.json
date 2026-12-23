@@ -1,0 +1,54 @@
+{
+  "note": "Written by make train-dev from the development worlds. Do not edit",
+  "rules": {
+    "points": {
+      "device_shared": 30,
+      "device_shared_by_many": 30,
+      "device_burst": 20,
+      "device_tests_cards": 20,
+      "address_shared": 15,
+      "new_device": 15,
+      "new_device_and_large": 20,
+      "new_merchant_and_large": 10,
+      "largest_for_card": 10,
+      "large_amount": 10,
+      "card_burst": 10,
+      "night": 5,
+      "risky_merchant": 10,
+      "other_city": 5,
+      "paid_in_a_shop": -20
+    },
+    "hold": 35,
+    "block": 70
+  },
+  "models": {
+    "M1": {
+      "kind": "line",
+      "sample_rate": 0.1,
+      "penalty": 0.19613
+    },
+    "M2": {
+      "kind": "trees",
+      "sample_rate": 0.1,
+      "count": 357,
+      "depth": 3,
+      "rate": 0.05429,
+      "min_child_weight": 2.76207,
+      "rows": 0.644,
+      "columns": 0.724,
+      "l2": 1.15227
+    },
+    "M3": {
+      "kind": "trees",
+      "sample_rate": 0.05,
+      "count": 398,
+      "depth": 5,
+      "rate": 0.02656,
+      "min_child_weight": 1.10054,
+      "rows": 0.835,
+      "columns": 0.9,
+      "l2": 0.54713
+    }
+  },
+  "calibration": "platt"
+}
