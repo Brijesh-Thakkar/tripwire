@@ -4,11 +4,11 @@ import numpy as np
 import polars as pl
 import pytest
 
+from sim.config import load_world
 from sim.ids import ALPHABET, ID_LENGTH
 from sim.payments import Payments, plan_payments
 from sim.tables import HIDDEN_FACTS, fingerprint, hidden_table, payment_ids, public_table
 from sim.world import World, build_world
-from tests.sim.worlds import small
 
 # Section 4 of the PRD, with a payment ID.
 PUBLIC = {
@@ -48,7 +48,7 @@ def hidden(tables: tuple[pl.DataFrame, pl.DataFrame]) -> pl.DataFrame:
 
 def test_the_same_seed_gives_byte_identical_tables() -> None:
     def prints(seed: int) -> list[str]:
-        world = build_world(small(200, 20), seed)
+        world = build_world(load_world("tiny"), seed)
         payments = plan_payments(world)
         ids = payment_ids(world, payments)
         return [fingerprint(make(world, payments, ids)) for make in (public_table, hidden_table)]

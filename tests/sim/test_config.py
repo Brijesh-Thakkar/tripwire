@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from sim.config import CONFIG_DIR, load_config, load_seeds, parse_config
+from sim.config import CONFIG_DIR, load_config, load_seeds, load_world, parse_config
 
 RAW = tomllib.loads((CONFIG_DIR / "sim.toml").read_text(encoding="utf-8"))
 
@@ -52,6 +52,14 @@ def test_every_value_can_be_overridden(path: tuple[str, ...]) -> None:
     with pytest.raises(ValidationError) as error:
         load_config(nested(path, {"wrong": "type"}))
     assert [str(part) for part in error.value.errors()[0]["loc"]][: len(path)] == list(path)
+
+
+def test_named_worlds() -> None:
+    assert load_world("full") == load_config()
+    tiny = load_world("tiny")
+    assert (tiny.world.cards, tiny.world.days) == (200, 10)
+    first, second = tiny.festivals
+    assert first.end_day <= 5 <= second.start_day
 
 
 def test_an_override_changes_only_its_own_value() -> None:

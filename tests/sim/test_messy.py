@@ -171,10 +171,12 @@ def test_shipping_to_another_city(world: World, payments: Payments) -> None:
 
 def test_subscriptions(world: World, payments: Payments) -> None:
     plans = payments.where(payments.subscription)
+    planned = np.array([card.subscriptions for card in world.cards])
+    assert close((planned > 0).sum(), len(planned), 0.20)
+    # Every plan of an old card pays within 30 days, so no subscriber is missed.
     alive = np.array([not card.is_new for card in world.cards])
     subscribers = np.unique(plans.card)
-    # Every plan of an old card pays within 30 days, so no subscriber is missed.
-    assert close(alive[subscribers].sum(), alive.sum(), 0.20)
+    assert set(np.flatnonzero(alive & (planned > 0))) == set(subscribers[alive[subscribers]])
     names, counts = np.unique(np.stack([plans.card, plans.session]), axis=1, return_counts=True)
     per_card = np.unique(names[0], return_counts=True)[1]
     assert set(per_card.tolist()) == {1, 2, 3}

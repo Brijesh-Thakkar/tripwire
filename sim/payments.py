@@ -164,12 +164,9 @@ class Planner:
     def _subscriptions(self, card: Card) -> list[Payments]:
         """Regular small payments: one shop, one price, one time of day, from the phone."""
         plans = self._config.subscriptions
-        rng = self._stream(card, "subscriptions")
-        if rng.random() >= plans.share:
-            return []
         kind = list(self._config.categories).index(plans.category)
         found = []
-        for number in range(rng.integers(plans.count[0], plans.count[1] + 1)):
+        for number in range(card.subscriptions):
             rng = self._stream(card, f"subscription {number}")
             every = plans.weekly_days if rng.random() < plans.weekly_share else plans.monthly_days
             first = max(card.opened_ms, 0) // DAY + int(rng.random() * every)

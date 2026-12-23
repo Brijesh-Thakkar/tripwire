@@ -4,15 +4,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from sim.clock import DAY, MINUTE
+from sim.config import load_world
 from sim.payments import plan_payments
 from sim.tables import payment_ids, public_table
 from sim.walk import minutes
 from sim.world import build_world
-from tests.sim.worlds import small
 
 
 def test_the_walk_visits_every_payment_once_in_order() -> None:
-    world = build_world(small(200, 10), seed=1)
+    world = build_world(load_world("tiny"), seed=1)
     payments = plan_payments(world)
     public = public_table(world, payments, payment_ids(world, payments))
     walked = list(minutes(public, 10))

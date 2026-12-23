@@ -372,5 +372,10 @@ def load_config(
     return parse_config(_merge(_read(path), overrides or {}))
 
 
+def load_world(name: str) -> SimConfig:
+    """Return "full", the plain settings, or a world with overrides in config/worlds/."""
+    return load_config(None if name == "full" else _read(CONFIG_DIR / "worlds" / f"{name}.toml"))
+
+
 def load_seeds(path: Path = CONFIG_DIR / "seeds.toml") -> Seeds:
     return Seeds.model_validate_json(json.dumps(_read(path)))

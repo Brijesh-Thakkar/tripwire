@@ -46,6 +46,7 @@ class Card:
     new_phone_ms: int | None  # when a new phone replaces the first one
     trip: Trip | None
     large_purchase_ms: int | None  # when the customer buys one unusually large thing
+    subscriptions: int
 
     @property
     def is_new(self) -> bool:
@@ -138,6 +139,14 @@ def plan_trip(
     )
 
 
+def count_subscriptions(config: SimConfig, streams: Streams, number: int) -> int:
+    plans = config.subscriptions
+    if not is_chosen(streams, number, "subscribes", plans.share):
+        return 0
+    rng = streams.get("card", number, "subscription count")
+    return int(rng.integers(plans.count[0], plans.count[1] + 1))
+
+
 def build_card(
     config: SimConfig,
     streams: Streams,
@@ -198,6 +207,7 @@ def build_card(
         large_purchase_ms=one_moment(
             config, streams, number, opened_ms, "first_large", config.first_large.share
         ),
+        subscriptions=count_subscriptions(config, streams, number),
     )
 
 
