@@ -334,7 +334,7 @@ class _Loader(yaml.SafeLoader):
 
 
 def parse_registry(text: str) -> Registry:
-    return Registry.model_validate(yaml.load(text, _Loader))  # noqa: S506, it is a SafeLoader
+    return Registry.model_validate(_Loader(text).get_single_data())
 
 
 def load_registry(path: Path = FEATURES) -> Registry:
