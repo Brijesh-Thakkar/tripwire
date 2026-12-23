@@ -119,6 +119,7 @@ def test_ranges_must_rise(low: int, high: int) -> None:
         ({"amounts": {"max_paise": 99_999_999}}, "limit steps"),
         ({"amounts": {"round_steps": [[200, 5], [100, 1]]}}, "rising order"),
         ({"amounts": {"round_steps": [[200, 5]]}}, "must cover"),
+        ({"network": {"mobile_addresses": 11}}, "each city needs a mobile address"),
         ({"first_large": {"categories": ["boats"]}}, "unknown categories"),
         ({"subscriptions": {"category": "boats"}}, "unknown categories"),
         ({"subscriptions": {"prices_paise": [100_000_001]}}, "every price"),

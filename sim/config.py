@@ -264,6 +264,12 @@ class SimConfig(Settings):
         return self
 
     @model_validator(mode="after")
+    def _addresses(self) -> Self:
+        if self.network.mobile_addresses < len(self.cities.tiers):
+            raise ValueError("each city needs a mobile address")
+        return self
+
+    @model_validator(mode="after")
     def _money(self) -> Self:
         prices = [kind.median_paise for kind in self.categories.values()]
         prices += [*self.subscriptions.prices_paise, *self.card_checks.prices_paise]
