@@ -1,0 +1,246 @@
+"""Runs every policy in the closed loop of one world, and works out what each one really cost.
+
+Days 1 to 60 are the same for every policy, because the rules (D0) decide them. So they run once.
+At the start of day 61 the bank is copied, and each copy goes on under its own policy. The simulated
+people cannot be copied, so for each policy they live through days 1 to 60 again and get the saved
+answers. A test proves that this gives the same result as a run from the beginning.
+"""
+
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from engine.decisions.policy import Kind, PolicySettings
+from engine.decisions.tune import tune_policy
+from engine.features.registry import Registry
+from engine.rules import Rules
+from engine.scoring.model import Model
+from experiments.bank import Bank, Learning, Records, fit, past_of
+from experiments.bridge import first_day_ms
+from experiments.measure import Scored, average_precision, losses_by_band
+from sim.clock import DAY
+from sim.config import SimConfig
+from sim.economics import Economics
+from sim.loop import Plan, plan_world, run_world
+from sim.policy import Action, KnownLabels, Policy
+from sim.records import PublicPayment
+from sim.scorer import ApproveEverything, Score, Scorer
+from sim.world import build_world
+
+KINDS: tuple[Kind, ...] = ("D1", "D2", "D3")
+NOTHING, ORACLE = "nothing", "oracle"
+SPARE_ROWS = 1.03  # retries and fraud come on top of the planned payments
+
+
+@dataclass(frozen=True)
+class Finished:
+    """One policy in one world, from day 61 on."""
+
+    score: Score
+    bank: Bank | None  # none for the two reference policies
+    fraud_kind: Mapping[str, str]  # the type of each fraud, from the simulator's truth
+    seconds: float
+
+
+class Playback:
+    """Gives the saved answers of the first days, and then hands over."""
+
+    def __init__(
+        self, actions: Sequence[Action], until_ms: int, later: Callable[[], Policy]
+    ) -> None:
+        self._actions: Iterator[Action] = iter(actions)
+        self._until, self._later = until_ms, later
+        self._next: Policy | None = None
+
+    def new_minute(self, now_ms: int, known_labels: KnownLabels) -> None:
+        if now_ms >= self._until and self._next is None:
+            if next(self._actions, None) is not None:
+                raise ValueError("fewer payments than in the saved run")
+            self._next = self._later()
+        if self._next is not None:
+            self._next.new_minute(now_ms, known_labels)
+
+    def decide(self, payment: PublicPayment) -> Action:
+        return self._next.decide(payment) if self._next else next(self._actions)
+
+    def fallback(self, payment: PublicPayment) -> Action:
+        # The rules approve a held payment that nobody reviewed.
+        return self._next.fallback(payment) if self._next else "approve"
+
+
+class FirstRun:
+    """The rules decide all 120 days. A copy of the bank is kept as it was when day 61 began."""
+
+    def __init__(self, bank: Bank, first_ms: int) -> None:
+        self.bank, self._first_ms = bank, first_ms
+        self.then: Bank | None = None
+        self.known: KnownLabels = tuple
+
+    def new_minute(self, now_ms: int, known_labels: KnownLabels) -> None:
+        if now_ms == self._first_ms:
+            self.then = self.bank.fork()
+            labels = known_labels()
+            self.known = lambda: labels
+        self.bank.new_minute(now_ms, known_labels)
+
+    def decide(self, payment: PublicPayment) -> Action:
+        return self.bank.decide(payment)
+
+    def fallback(self, payment: PublicPayment) -> Action:
+        return self.bank.fallback(payment)
+
+
+def loop(
+    plan: Plan, make: Callable[[Scorer], Policy], economics: Economics, from_day: int
+) -> tuple[Scorer, float]:
+    begin, scorer = time.monotonic(), Scorer(economics, from_day)
+    run_world(plan, make(scorer), economics, scorer)
+    return scorer, time.monotonic() - begin
+
+
+def kinds_of(scorer: Scorer) -> dict[str, str]:
+    return dict(scorer.frauds().select("payment_id", "kind").iter_rows())
+
+
+class WorldRuns:
+    """All policies of one world. Build it, then ask for one policy after the other."""
+
+    def __init__(
+        self,
+        config: SimConfig,
+        seed: int,
+        registry: Registry,
+        rules: Rules,
+        how: Learning,
+        economics: Economics,
+        folder: Path,
+    ) -> None:
+        self.plan = plan_world(build_world(config, seed))
+        self.config, self.registry, self.how, self.economics = config, registry, how, economics
+        self.first_day = config.schedule.rules_days
+        self.first_ms = self.first_day * DAY
+        rows = int(self.plan.public.height * SPARE_ROWS) + 1_000
+        start = first_day_ms(config)
+        run = FirstRun(Bank(registry, start, rules, rows, folder), self.first_ms)
+        scorer, seconds = loop(self.plan, lambda _: run, economics, self.first_day)
+        if run.then is None:
+            raise ValueError("the world is too short")
+        self.d0 = Finished(scorer.score, run.bank, kinds_of(scorer), seconds)
+        self._then = run.then
+        self._actions = tuple(run.then.actions)
+        log = run.then.records.log(registry.names, run.known())
+        self.model = fit(log, self.first_ms, how, registry)
+        self._past = past_of(log, self.model, self.first_ms, how, registry)
+
+    def settings(self, kind: Kind) -> PolicySettings:
+        """Set this policy with data from before the scoring period only (DEC-1)."""
+        return tune_policy(kind, self._past, self.how.economics, self.how.config)
+
+    def policy(self, kind: Kind, settings: PolicySettings | None = None) -> Finished:
+        banks: list[Bank] = []
+
+        def later() -> Bank:
+            bank = self._then.fork()
+            every = self.config.schedule.retrain_every_days * DAY
+            chosen = settings or self.settings(kind)
+            bank.learn(self.first_ms, every, self.how, self.model, chosen)
+            banks.append(bank)
+            return bank
+
+        scorer, seconds = loop(
+            self.plan,
+            lambda _: Playback(self._actions, self.first_ms, later),
+            self.economics,
+            self.first_day,
+        )
+        return Finished(scorer.score, banks[0], kinds_of(scorer), seconds)
+
+    def reference(self, name: str) -> Finished:
+        """Run the floor (approve everything) or the ceiling (know the truth), SIM-9."""
+
+        def make(scorer: Scorer) -> Policy:
+            later = scorer.oracle if name == ORACLE else ApproveEverything()
+            return Playback(self._actions, self.first_ms, lambda: later)
+
+        scorer, seconds = loop(self.plan, make, self.economics, self.first_day)
+        return Finished(scorer.score, None, {}, seconds)
+
+
+def money(score: Score) -> dict[str, Any]:
+    """Return everything the tables need. Whole paise, simulated."""
+    fraud = score.fraud
+    return {
+        "cost_paise": score.costs.total,
+        "costs": asdict(score.costs),
+        "genuine": asdict(score.genuine),
+        "touched": score.touched,
+        "false_alarm_rate": score.false_alarm_rate,
+        "fraud_value_stopped": score.fraud_value_stopped,
+        "fraud_paise": fraud.paise,
+        "fraud_blocked_paise": fraud.blocked_paise,
+        "fraud_approved_paise": fraud.approved_paise,
+        "fraud_approved": fraud.approved,
+        "by_type": {kind: asdict(tally) for kind, tally in sorted(score.by_type.items())},
+        "reviews": score.reviews,
+        "dropped_sales": score.dropped_sales,
+    }
+
+
+def truth_rows(records: Records, kinds: Mapping[str, str], start: int, stop: int) -> Scored:
+    """Join the bank's own records with the truth, to judge the model. No model sees this."""
+    names = [one.decode() for one in records.ids[start:stop].tolist()]
+    kind: NDArray[np.str_] = np.array([kinds.get(name, "") for name in names], dtype=np.str_)
+    return Scored(
+        kind=kind,
+        amount_paise=records.amount_paise[start:stop],
+        time_ms=records.time_ms[start:stop],
+        card=np.zeros(stop - start, dtype=np.int64),
+        approved=records.approved[start:stop],
+    )
+
+
+def judge(payments: Scored, p: NDArray[np.floating[Any]], edges: Sequence[int]) -> dict[str, Any]:
+    """Return the quality of the scores, or nothing where a period has no fraud."""
+    if not payments.is_fraud.any():
+        return {"average_precision": None, "bands": losses_by_band(payments, p, edges)}
+    return {
+        "average_precision": average_precision(payments, p),
+        "bands": losses_by_band(payments, p, edges),
+    }
+
+
+def periods(
+    run: Finished, d0: Finished, reference: Sequence[tuple[int, Model]], edges: Sequence[int]
+) -> list[dict[str, Any]]:
+    """Watch for a model going blind, for each time between two trainings.
+
+    `own`: this policy's model on the payments of its own run. `on_d0`: the same model on the
+    payments of the run where D0 decides. `d0_model`: a model that learned from that D0 run, on the
+    same payments. If the policy's model falls behind `d0_model`, its own blocks are blinding it.
+    """
+    assert run.bank is not None and d0.bank is not None  # noqa: S101 - both are banks
+    found = []
+    ends = [at for at, _ in run.bank.models[1:]] + [2**62]
+    for (begin, model), (same, other), end in zip(run.bank.models, reference, ends, strict=True):
+        if same != begin:
+            raise ValueError("the two models were not trained on the same day")
+        mine, theirs = run.bank.records, d0.bank.records
+        a, b = np.searchsorted(mine.time_ms[: mine.count], [begin, end]).tolist()
+        c, d = np.searchsorted(theirs.time_ms[: theirs.count], [begin, end]).tolist()
+        own = truth_rows(mine, run.fraud_kind, a, b)
+        shared, values = truth_rows(theirs, d0.fraud_kind, c, d), theirs.values[c:d]
+        found.append(
+            {
+                "from_day": begin // DAY + 1,
+                "frauds": int(own.is_fraud.sum()),
+                "own": judge(own, model.probability(mine.values[a:b]), edges),
+                "on_d0": judge(shared, model.probability(values), edges),
+                "d0_model": judge(shared, other.probability(values), edges),
+            }
+        )
+    return found
