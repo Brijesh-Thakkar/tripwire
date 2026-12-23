@@ -132,6 +132,10 @@ def exploration_part(tables: Tables) -> list[str]:
         for one, world in zip(explored, worlds, strict=True)
     ]
     share = sum(extra) / sum(world["policies"]["D3"]["cost_paise"] for world in worlds)
+    each = [
+        paise / world["policies"]["D3"]["cost_paise"]
+        for paise, world in zip(extra, worlds, strict=True)
+    ]
     config = load_explore_config()
     rows = [
         ["Would-be blocks that exploration covers", f"{len(blocks.p):,}"],
@@ -156,6 +160,10 @@ def exploration_part(tables: Tables) -> list[str]:
     rows += [
         ["Extra cost of a world with exploration", signed(float(np.mean(extra)))],
         ["The same, as a share of the cost of D3", f"{share:+.1%}"],
+        [
+            "Lowest and highest of these shares in one world",
+            f"{min(each):+.1%} to {max(each):+.1%}",
+        ],
     ]
     models = []
     for number, first in enumerate(worlds[0]["periods"]["D3"]):
