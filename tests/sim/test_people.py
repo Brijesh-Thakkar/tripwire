@@ -80,7 +80,8 @@ def test_city_and_age_barely_matter(cards: tuple[Card, ...]) -> None:
 
 
 def test_one_card_does_not_depend_on_the_others(cards: tuple[Card, ...]) -> None:
-    fewer = small(600, 120, {"world": {"payments_per_day": 400}})
+    fewer = small(3_000, 120)
+    # Half as many cards and payments, so the mean card is exactly as active.
     alone = build_cards(fewer, Streams(1), [], [])
     loner = next(card for card in cards if card.hostel is None and card.household is None)
     assert alone[loner.number] == loner

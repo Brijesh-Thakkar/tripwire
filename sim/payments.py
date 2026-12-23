@@ -1,6 +1,6 @@
 """What genuine customers intend to pay. A later decision may still change what happens."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any, Self
 
 import numpy as np
@@ -48,6 +48,7 @@ class Payments:
     travelling: Bools
     first_large: Bools
     subscription: Bools
+    burst: Bools
 
     def __len__(self) -> int:
         return len(self.card)
@@ -132,10 +133,20 @@ class Planner:
         return times
 
     def _shopping(self, card: Card) -> Payments:
-        times = self._session_times(card)
-        count = len(times)
+        starts = self._session_times(card)
+        bursts = self._config.bursts
+        rng = self._stream(card, "bursts")
+        burst = rng.random(len(starts)) < bursts.share
+        size = np.where(burst, rng.integers(bursts.size[0], bursts.size[1] + 1, len(starts)), 1)
+        session = np.repeat(np.arange(len(starts)), size)
+        count = len(session)
+        position = np.arange(count) - np.repeat(np.cumsum(size) - size, size)
+        # The first payment opens the session. The others follow within the burst's minutes.
+        wait = self._stream(card, "burst times").random(count) * bursts.minutes * MINUTE
+        times = starts[session] + np.where(position == 0, 0, wait).astype(np.int64)
         category = choose(self._category_weights, self._stream(card, "category").random(count))
-        return self._complete(card, SHOPPING, times, category)
+        payments = self._complete(card, SHOPPING, times, category, session)
+        return replace(payments, position=position, burst=burst[session])
 
     def _large_purchase(self, card: Card, moment: int) -> Payments:
         """One purchase at 10 to 40 times the card's usual amount."""
@@ -145,7 +156,8 @@ class Planner:
         usual = card.usual_paise * np.exp(rng.uniform(low, high, size=1))
         names = list(self._config.categories)
         kind = names.index(settings.categories[rng.integers(len(settings.categories))])
-        return self._complete(card, LARGE, np.array([moment]), np.array([kind]), usual)
+        first = np.zeros(1, dtype=np.int64)
+        return self._complete(card, LARGE, first + moment, first + kind, first, usual)
 
     def _subscriptions(self, card: Card) -> list[Payments]:
         """Regular small payments: one shop, one price, one time of day, from the phone."""
@@ -194,9 +206,18 @@ class Planner:
         return np.where(replaced, devices.new_phone(card), devices.phone(card)), replaced
 
     def _complete(
-        self, card: Card, source: int, times: Ints, category: Ints, wanted: Floats | None = None
+        self,
+        card: Card,
+        source: int,
+        times: Ints,
+        category: Ints,
+        session: Ints,
+        wanted: Floats | None = None,
     ) -> Payments:
-        """Add the shop, price, device and address to payments with a time and a category."""
+        """Add the shop, price, device and address to payments with a time and a category.
+
+        Payments of one session come from one place, so they share those draws.
+        """
         count = len(times)
         day = times // DAY
         away = np.zeros(count, dtype=np.bool_)
@@ -208,7 +229,7 @@ class Planner:
         merchant = self._merchants(card, source, category, online, city, away)
         if wanted is None:
             wanted = self._wanted(card, source, category, merchant, away)
-        address = self._addresses(card, source, online, city, away)
+        address = self._addresses(card, source, online, city, away, session)
 
         devices = self._world.devices
         device, replaced = self._phone(card, times)
@@ -216,11 +237,11 @@ class Planner:
         second = family = np.zeros(count, dtype=np.bool_)
         if card.has_second_device:
             use = self._config.second_device.use
-            second = online & (self._draws(card, source, "second_device", count) < use)
+            second = online & (self._draws(card, source, "second_device", count)[session] < use)
             device = np.where(second, devices.second(card), device)
         if card.household is not None:
             use = self._config.households.use
-            family = online & (self._draws(card, source, "family_device", count) < use)
+            family = online & (self._draws(card, source, "family_device", count)[session] < use)
             device = np.where(family, devices.family(card.household), device)
 
         elsewhere = self._draws(card, source, "shipping", count) < self._differs[day]
@@ -229,7 +250,7 @@ class Planner:
             count,
             card=card.number,
             source=source,
-            session=np.arange(count),
+            session=session,
             time_ms=times,
             amount_paise=self._prices(card, source, category, wanted),
             category=category,
@@ -290,16 +311,23 @@ class Planner:
         style = (uniform >= self._rounding[category]).sum(axis=1)
         return to_price(wanted, np.minimum(style, 2), amounts, card.limit_paise)
 
-    def _addresses(self, card: Card, source: int, online: Bools, city: Ints, away: Bools) -> Ints:
+    def _addresses(
+        self,
+        card: Card,
+        source: int,
+        online: Bools,
+        city: Ints,
+        away: Bools,
+        session: Ints,
+    ) -> Ints:
         """Online payments mostly come from where people sleep, others from the phone's network."""
         count = len(online)
+        inside = self._draws(card, source, "indoors", count)[session]
+        network = self._draws(card, source, "mobile", count)[session]
         addresses = self._world.addresses
-        indoors = online & (
-            self._draws(card, source, "indoors", count) < self._config.network.home_share
-        )
         room = np.where(away, addresses.on_trip(card), addresses.home(card))
-        mobile = addresses.mobile(city, self._draws(card, source, "mobile", count))
-        return np.where(indoors, room, mobile)
+        indoors = online & (inside < self._config.network.home_share)
+        return np.where(indoors, room, addresses.mobile(city, network))
 
     def _channels(self, card: Card, source: int, online: Bools) -> Ints:
         app = self._draws(card, source, "channel", len(online)) < self._config.shops.app_share

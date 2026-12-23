@@ -5,8 +5,8 @@
 
 import numpy as np
 
-from sim.clock import DAY
-from sim.payments import IN_SHOP, Payments
+from sim.clock import DAY, MINUTE
+from sim.payments import IN_SHOP, SHOPPING, Payments
 from sim.shops import Bools
 from sim.world import World
 from tests.sim.worlds import close
@@ -194,3 +194,22 @@ def test_each_subscription_is_regular(world: World, payments: Payments) -> None:
             every = 7 if gaps[0] < 10 else 30
             # The charge comes at most 5 minutes later than planned.
             assert np.abs(gaps - every).max() < 5 / (24 * 60)
+
+
+def test_bursts(payments: Payments) -> None:
+    shopping = payments.where(payments.source == SHOPPING)
+    names = np.stack([shopping.card, shopping.session])
+    _, session, size = np.unique(names, axis=1, return_inverse=True, return_counts=True)
+    assert set(size.tolist()) == {1, 2, 3, 4, 5}
+    assert close((size > 1).sum(), len(size), 0.03)
+    # A burst is marked as one, even if the end of the world cut it short.
+    assert (shopping.burst | (size[session] == 1)).all()
+
+    first = np.full(len(size), np.iinfo(np.int64).max)
+    np.minimum.at(first, session, shopping.time_ms)
+    assert (shopping.time_ms - first[session]).max() < 10 * MINUTE
+    # One person in one place: online, a session never mixes home and the mobile network.
+    # Only a session that runs over the midnight when a trip starts or ends may change address.
+    online = shopping.channel != IN_SHOP
+    pairs = np.unique(np.stack([session, shopping.address])[:, online], axis=1)
+    assert pairs.shape[1] - np.unique(pairs[0]).size <= 3
