@@ -49,6 +49,7 @@ class Payments:
     first_large: Bools
     subscription: Bools
     burst: Bools
+    card_check: Bools
 
     def __len__(self) -> int:
         return len(self.card)
@@ -225,8 +226,14 @@ class Planner:
         if card.trip is not None:
             away = (day >= card.trip.first_day) & (day < card.trip.end_day)
             city[away] = card.trip.city
+        checks = self._config.card_checks
+        # A large purchase is never a mere check.
+        check = np.zeros(count, dtype=np.bool_)
+        if source == SHOPPING:
+            check = self._draws(card, source, "card check", count) < checks.share
         online = self._draws(card, source, "online", count) < self._online_share[category]
-        merchant = self._merchants(card, source, category, online, city, away)
+        online |= check
+        merchant = self._merchants(card, source, category, online, city, away | check)
         if wanted is None:
             wanted = self._wanted(card, source, category, merchant, away)
         address = self._addresses(card, source, online, city, away, session)
@@ -245,6 +252,9 @@ class Planner:
             device = np.where(family, devices.family(card.household), device)
 
         elsewhere = self._draws(card, source, "shipping", count) < self._differs[day]
+        amount = self._prices(card, source, category, wanted)
+        pick = self._draws(card, source, "check price", count) * len(checks.prices_paise)
+        amount = np.where(check, np.array(checks.prices_paise)[pick.astype(np.int64)], amount)
         at_home = address == self._world.addresses.home(card)
         return Payments.of(
             count,
@@ -252,19 +262,20 @@ class Planner:
             source=source,
             session=session,
             time_ms=times,
-            amount_paise=self._prices(card, source, category, wanted),
+            amount_paise=np.minimum(amount, card.limit_paise),
             category=category,
             merchant=merchant,
             device=device,
             address=address,
             channel=self._channels(card, source, online),
-            shipping_differs=online & elsewhere,
+            shipping_differs=online & elsewhere & ~check,
             second_device=second & ~family,
             family_device=family,
             new_phone=replaced & ~second & ~family,
             hostel_address=at_home & (card.hostel is not None),
             travelling=away,
             first_large=source == LARGE,
+            card_check=check,
         )
 
     def _merchants(
@@ -274,9 +285,9 @@ class Planner:
         category: Ints,
         online: Bools,
         city: Ints,
-        away: Bools,
+        anywhere: Bools,
     ) -> Ints:
-        """At home most payments go to favourites. The rest, and all on a trip, go to any shop."""
+        """Most payments go to the customer's favourites. The rest, or `anywhere`, to any shop."""
         shops = self._config.shops
         shape = (len(self._median), 2, shops.favourites)
         favourites = self._stream(card, "favourites").random(shape)
@@ -284,7 +295,7 @@ class Planner:
         slot = self._draws(card, source, "favourite", count) * shops.favourites
         favourite = favourites[category, online.astype(np.int64), slot.astype(np.int64)]
         # A favourite is a fixed draw, so it always leads to the same shop.
-        known = ~away & (self._draws(card, source, "known shop", count) < shops.favourite_share)
+        known = ~anywhere & (self._draws(card, source, "known shop", count) < shops.favourite_share)
         draw = np.where(known, favourite, self._draws(card, source, "any shop", count))
         place = np.where(online, ONLINE, city + 1)
         return self._world.finder.find(category, place, draw)

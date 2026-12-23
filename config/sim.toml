@@ -133,7 +133,7 @@ size = [2, 5] # payments in the session
 minutes = 10 # they all fall within this time
 
 [card_checks]
-share = 0.015             # of payments: a real shop checks a card it has not seen
+share = 0.015             # of shopping payments: an online shop checks a card new to it
 prices_paise = [100, 200] # one or two rupees
 
 [accept] # what the report accepts. A miss is flagged, never hidden by widening these

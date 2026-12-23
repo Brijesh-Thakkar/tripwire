@@ -213,3 +213,18 @@ def test_bursts(payments: Payments) -> None:
     online = shopping.channel != IN_SHOP
     pairs = np.unique(np.stack([session, shopping.address])[:, online], axis=1)
     assert pairs.shape[1] - np.unique(pairs[0]).size <= 3
+
+
+def test_shops_check_cards(payments: Payments) -> None:
+    shopping = payments.where(payments.source == SHOPPING)
+    checks = shopping.where(shopping.card_check)
+    assert close(len(checks), len(shopping), 0.015)
+    assert set(checks.amount_paise.tolist()) == {100, 200}
+    assert (checks.channel != IN_SHOP).all()
+    assert not checks.shipping_differs.any()
+    assert len(checks) == payments.card_check.sum()
+
+
+def test_some_payments_are_small(payments: Payments) -> None:
+    """The band that the settings accept. The sampling error is far smaller."""
+    assert 0.04 < np.mean(payments.amount_paise < 5_000) < 0.06

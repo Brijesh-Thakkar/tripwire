@@ -273,7 +273,7 @@ class SimConfig(Settings):
     def shipped_share(self) -> float:
         """The expected share of all payments that could go to another city."""
         regular = self.subscriptions_per_day / self.world.payments_per_day
-        return self.online_share * (1 - regular)
+        return self.online_share * (1 - regular) * (1 - self.card_checks.share)
 
     @model_validator(mode="after")
     def _categories(self) -> Self:
