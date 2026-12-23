@@ -1,0 +1,77 @@
+"""The label job uses only reports that have arrived (ML-4), worked out by hand."""
+
+import pytest
+
+from engine.features.registry import load_registry
+from engine.features.risk import FraudReport, RiskJob
+from engine.features.values import DAY, HOUR
+from tests.engine.payments import payment, token
+
+DEVICE, MERCHANT = token("dev", 1), token("mer", 1)
+
+
+def job(payments: int = 4) -> RiskJob:
+    """Four cards pay once each, an hour apart, on one device at one merchant."""
+    one = RiskJob(load_registry())
+    for number in range(payments):
+        one.paid(payment(number, card=number), number * HOUR)
+    return one
+
+
+def report(number: int, known_at: int, is_fraud: bool = True) -> FraudReport:
+    return FraudReport(token("pay", number), is_fraud, known_at)
+
+
+def test_the_share_of_reported_cards() -> None:
+    one = job()
+    assert one.device_shares(4 * HOUR) == {}
+    one.reported([report(0, 5 * HOUR), report(1, 6 * HOUR)])
+    assert one.device_shares(6 * HOUR) == {DEVICE: 0.5}
+
+
+def test_a_report_counts_only_once_it_has_arrived() -> None:
+    one = job()
+    one.reported([report(0, 5 * HOUR)])
+    assert one.device_shares(5 * HOUR - 1) == {}
+    assert one.merchant_rates(5 * HOUR - 1) == {MERCHANT: 0.0}
+    assert one.device_shares(5 * HOUR) == {DEVICE: 0.25}
+
+
+def test_an_overturned_report_no_longer_counts() -> None:
+    one = job()
+    one.reported([report(0, 5 * HOUR), report(0, 9 * HOUR, is_fraud=False)])
+    assert one.device_shares(8 * HOUR) == {DEVICE: 0.25}
+    assert one.device_shares(9 * HOUR) == {}
+
+
+def test_only_cards_of_the_last_30_days_count() -> None:
+    one = job()
+    one.reported([report(0, 5 * HOUR), report(3, 5 * HOUR)])
+    assert one.device_shares(30 * DAY - 1) == {DEVICE: 0.5}
+    assert one.device_shares(30 * DAY) == {DEVICE: pytest.approx(1 / 3)}  # card 0 has left
+    assert one.device_shares(30 * DAY + 3 * HOUR) == {}
+
+
+def test_a_small_merchant_stays_near_the_average() -> None:
+    one = RiskJob(load_registry())
+    for number in range(800):
+        one.paid(payment(number, merchant=1), 0)
+    for number in range(800, 1_000):
+        one.paid(payment(number, merchant=2), 0)
+    one.reported([report(number, HOUR) for number in range(800, 810)])
+    # The average is 10 in 1,000. Merchant 2 has 10 in 200, so it is pulled halfway: 6 in 200.
+    assert one.merchant_rates(HOUR) == {
+        MERCHANT: pytest.approx((0 + 200 * 0.01) / 1_000),
+        token("mer", 2): pytest.approx((10 + 200 * 0.01) / 400),
+    }
+
+
+def test_old_payments_are_forgotten() -> None:
+    one = job()
+    one.reported([report(0, HOUR)])
+    assert set(one.merchant_rates(90 * DAY - 1)) == {MERCHANT}
+    assert one.merchant_rates(90 * DAY + 3 * HOUR) == {}
+    assert one.device_shares(90 * DAY + 3 * HOUR) == {}
+    assert not one._payments and not one._fraud and not one._last_used
+    one.reported([report(0, 91 * DAY)])  # a report about a forgotten payment
+    assert one.device_shares(91 * DAY) == {}
