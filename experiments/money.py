@@ -6,6 +6,7 @@ people cannot be copied, so for each policy they live through days 1 to 60 again
 answers. A test proves that this gives the same result as a run from the beginning.
 """
 
+import copy
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -159,6 +160,18 @@ class WorldRuns:
             models.append((day * DAY, fit(log, day * DAY, self.how, self.registry)))
         return models
 
+    def at_prices(self, how: Learning, economics: Economics) -> "WorldRuns":
+        """Return the same world where outcomes cost something else (DEC-6).
+
+        Prices change no payment, so days 1 to 60 and the first model stay. The number of review
+        slots does change them, so another number needs a world of its own.
+        """
+        if economics.reviews_per_day != self.economics.reviews_per_day:
+            raise ValueError("another number of review slots needs its own run from day 1")
+        other = copy.copy(self)
+        other.how, other.economics = how, economics
+        return other
+
     def settings(self, kind: Kind) -> PolicySettings:
         """Set this policy with data from before the scoring period only (DEC-1)."""
         return tune_policy(kind, self.past, self.how.economics, self.how.config)
@@ -281,6 +294,7 @@ def all_policies(
     runs: WorldRuns,
     name: str,
     edges: Sequence[int],
+    reference: Sequence[tuple[int, Model]],
     watch: Callable[[str, Finished], None] = lambda name, one: None,
 ) -> dict[str, Any]:
     """Run every policy of one world and return what the tables need.
@@ -291,7 +305,6 @@ def all_policies(
     policies: dict[str, Any] = {"D0": money(runs.d0.score)}
     watched: dict[str, Any] = {}
     seconds = {"D0": runs.d0.seconds}
-    reference = runs.reference_models()
     watch("D0", runs.d0)
     for kind in KINDS:
         settings = runs.settings(kind)

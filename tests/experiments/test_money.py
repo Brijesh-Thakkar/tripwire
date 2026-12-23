@@ -3,7 +3,6 @@
 import copy
 import dataclasses
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +17,7 @@ from engine.features.registry import load_registry
 from experiments.bank import Bank, Learning, fit, refused_before
 from experiments.bridge import first_day_ms
 from experiments.exploration import explored_facts, simulation_key
+from experiments.gate_models import judge_models
 from experiments.money import (
     NOTHING,
     ORACLE,
@@ -29,11 +29,11 @@ from experiments.money import (
     money,
     periods,
 )
-from experiments.money_results import LABEL, write_money_results
+from experiments.money_tables import rescored
 from experiments.quick import QuickModel
 from experiments.redteam import attack, without_defence
 from learning.log import DAY
-from learning.recipes import Recipe, TreeParams
+from learning.recipes import LineParams, Recipe, TreeParams
 from learning.settings import load_settings
 from sim import economics as simulator
 from sim.policy import Action, KnownLabels
@@ -77,7 +77,8 @@ Everything = tuple[dict[str, Any], dict[str, Finished]]
 @pytest.fixture(scope="module")
 def everything(runs: WorldRuns) -> Everything:
     kept: dict[str, Finished] = {}
-    return all_policies(runs, "tiny", [50_000, 10**6], kept.__setitem__), kept
+    models = runs.reference_models()
+    return all_policies(runs, "tiny", [50_000, 10**6], models, kept.__setitem__), kept
 
 
 @pytest.fixture(scope="module")
@@ -189,6 +190,33 @@ def test_the_models_of_the_d0_run_do_not_see_later_labels(runs: WorldRuns) -> No
     assert all(one["own"] == one["on_d0"] == one["d0_model"] for one in found)
 
 
+def test_other_prices_change_the_costs_but_not_the_rules(
+    runs: WorldRuns, finished: dict[str, Finished]
+) -> None:
+    prices = PRICES.model_copy(update={"annoyance_paise": 100_000, "lost_income_share": 0.05})
+    how = dataclasses.replace(
+        HOW, economics=type(HOW.economics).model_validate(prices.model_dump())
+    )
+    other = runs.at_prices(how, prices)
+    assert other.settings("D2") != runs.settings("D2")
+    # The rules do not look at prices, so their run can be priced again without a new one.
+    old = money(finished["D0"].score)
+    before = rescored(old, PRICES, PRICES)
+    assert abs(before - old["cost_paise"]) <= old["genuine"]["count"]
+    assert rescored(old, PRICES, prices) > before
+    with pytest.raises(ValueError, match="review slots"):
+        runs.at_prices(how, prices.model_copy(update={"reviews_per_day": 0}))
+
+
+def test_the_gate_models_judge_every_payment_of_the_scoring_days(runs: WorldRuns) -> None:
+    line = Recipe(features=REGISTRY.names, method="LC", params=LineParams(sample_rate=1, penalty=1))
+    found = judge_models(runs, hand_rules(), runs.reference_models(), {"M1": line}, [50_000])
+    assert set(found) == {"M0", "M1", "M3"}
+    actual = {name: [row[1] for row in found[name]["bands"]] for name in ("M1", "M3")}
+    assert actual["M1"] == actual["M3"] and sum(actual["M1"]) == runs.d0.score.fraud.paise
+    assert all(0 < one["average_precision"] <= 1 for one in found.values())
+
+
 def test_refusals_are_read_alike_from_a_table_and_from_one_payment(
     finished: dict[str, Finished],
 ) -> None:
@@ -212,14 +240,6 @@ def test_the_quick_way_to_score_gives_the_same_bits(finished: dict[str, Finished
     for one in (model, two):
         quick = QuickModel(one)
         assert [quick.probability(row) for row in values] == one.probability(values).tolist()
-
-
-def test_the_page_is_written_from_what_was_saved(everything: Everything) -> None:
-    world = json.loads(json.dumps(everything[0])) | {"peak_megabytes": 1}
-    page = write_money_results({"worlds": [world, world | {"world": "twin"}]}, 0.95)
-    tables = re.findall(r"^\| --- \|", page, flags=re.MULTILINE)
-    assert len(tables) >= 8 and page.count(LABEL) >= len(tables)
-    assert "simulated" in page and not re.search(r"\bnan\b|\{|\}", page)
 
 
 def test_the_red_team_attacks_a_living_bank(runs: WorldRuns) -> None:

@@ -81,8 +81,13 @@ class Estimate:
         return self.precision.mean - self.truth
 
 
-def block_precision(worlds: Sequence[Mapping[str, Any]], confidence: float) -> Estimate:
-    """Pool the worlds. The interval draws whole cards again and again, inside each world."""
+def block_precision(worlds: Sequence[Mapping[str, Any]], confidence: float) -> Estimate | None:
+    """Pool the worlds. The interval draws whole cards again and again, inside each world.
+
+    Without a single payment that went through there is no estimate.
+    """
+    if not any(world["by_card"] for world in worlds):
+        return None
     rng = np.random.default_rng(6)
     sums, drawn = np.zeros(2), np.zeros((RESAMPLES, 2))
     for world in worlds:
