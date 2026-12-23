@@ -11,12 +11,11 @@ import gc
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import polars as pl
 from numpy.typing import NDArray
 
 from engine.decisions.explore import Explorer
@@ -118,23 +117,13 @@ def no_garbage_search() -> Iterator[None]:
         gc.collect()
 
 
-def plain_text(plan: Plan) -> Plan:
-    """Return the same plan with its names as plain text.
-
-    The simulator asks for the types of the table in every minute. For an Enum, Polars then checks
-    all of its names again, and there is one for each payment. The payments read from it are equal.
-    """
-    text = plan.public.with_columns(pl.col(pl.Enum).cast(pl.String))
-    return replace(plan, public=text)
-
-
 def loop(
     plan: Plan, make: Callable[[Scorer], Policy], economics: Economics, from_day: int
 ) -> tuple[Scorer, float, tuple[Label, ...]]:
     """Run one policy. The labels are those of the whole run, each with the time it arrived."""
     begin, scorer = time.monotonic(), Scorer(economics, from_day)
     with no_garbage_search():
-        run = run_world(plain_text(plan), make(scorer), economics, scorer)
+        run = run_world(plan, make(scorer), economics, scorer)
     return scorer, time.monotonic() - begin, run.labels.known_at(2**62)
 
 
