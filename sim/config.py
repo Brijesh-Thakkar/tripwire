@@ -304,6 +304,35 @@ class Fraud(Settings):
         return self
 
 
+class FraudsterReactions(Settings):
+    give_up: Share
+    retry_minutes: PositiveRange
+    max_retries: Annotated[int, Field(ge=0)]
+    lower_share: Share
+    other_shop_share: Share
+    lower_to: ShareRange
+    more_times: PositiveRange
+
+    @model_validator(mode="after")
+    def _changes(self) -> Self:
+        if self.lower_share + self.other_shop_share > 1:
+            raise ValueError("lower_share and other_shop_share must not add up to more than 1")
+        return self
+
+
+class CustomerReactions(Settings):
+    retry: Share
+    retry_minutes: Count
+    blocks_to_stop: Count
+    blocks_within_days: Count
+    stop_days: Count
+
+
+class Reactions(Settings):
+    fraudster: FraudsterReactions
+    customer: CustomerReactions
+
+
 class Labels(Settings):
     report_curve: Annotated[tuple[tuple[Positive, Share], ...], Field(min_length=1)]
     overturned_share: Share
@@ -352,6 +381,7 @@ class SimConfig(Settings):
     card_checks: CardChecks
     fraud: Fraud
     labels: Labels
+    reactions: Reactions
     accept: Accept
 
     @property

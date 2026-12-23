@@ -236,3 +236,19 @@ shipping_differs = 0.25
 report_curve = [[5, 0.6], [30, 0.9], [120, 1.0]]
 overturned_share = 0.05  # of F6 reports: the shop proves that the customer did buy
 overturned_days = [10, 40] # after the report: the shop needs time to answer
+
+[reactions.fraudster]
+give_up = 0.35           # after a decline, of the attempts with that card
+retry_minutes = [1, 15]  # thieves try again at once
+max_retries = 4          # declines in a row, then the card is given up
+lower_share = 0.5        # of retries ask for less
+other_shop_share = 0.3   # of retries go to another shop. The rest use another device
+lower_to = [0.3, 0.8]    # of the refused amount
+more_times = [0.7, 1.3]  # of the last amount, for a payment after a success
+
+[reactions.customer]
+retry = 0.5              # after a block. The others drop the purchase
+retry_minutes = 10       # at most
+blocks_to_stop = 3       # refusals that make a customer put the card away
+blocks_within_days = 7
+stop_days = 14
