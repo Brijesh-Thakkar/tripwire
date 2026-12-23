@@ -124,3 +124,14 @@ def test_a_burst_may_run_past_the_end_of_the_world() -> None:
     assert payments.time_ms.max() < 8 * DAY
     last_session = payments.time_ms >= 8 * DAY - HOUR
     assert last_session.any()
+
+
+def test_removing_a_behaviour_leaves_other_cards_alone() -> None:
+    """Without trips, only the travellers change. Each behaviour has streams of its own."""
+    world = build_world(small(400, 30), seed=1)
+    without = build_world(small(400, 30, {"travel": {"share": 0.0}}), seed=1)
+    travellers = [card.number for card in world.cards if card.trip is not None]
+    assert travellers
+    before, after = plan_payments(world), plan_payments(without)
+    stayed = before.where(~np.isin(before.card, travellers))
+    assert same(stayed, after.where(~np.isin(after.card, travellers)))
