@@ -201,6 +201,13 @@ class World:
             await asyncio.sleep(0.01)
 
 
+def caller(app: FastAPI) -> httpx.AsyncClient:
+    """Return a client that asks this application directly, with a good token."""
+    client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://tripwire")
+    client.headers.update(HEADERS)
+    return client
+
+
 def config(**changes: dict[str, int]) -> LiveConfig:
     """Return the real limits with some changes, and more time, because a test computer is busy."""
     base = CONFIG.model_dump()

@@ -21,9 +21,14 @@ WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY pyproject.toml ./
 COPY config ./config
+COPY api ./api
+COPY consumers ./consumers
+COPY models ./models
+COPY schemas ./schemas
 COPY sim ./sim
 COPY engine ./engine
 COPY experiments ./experiments
+COPY learning ./learning
 COPY tests ./tests
 USER 10001:10001
 CMD ["pytest", "-m", "integration", "-p", "no:cacheprovider", "-p", "no:hypothesispytest", "--durations=5", "-v", "tests/integration"]

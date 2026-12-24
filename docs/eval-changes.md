@@ -14,3 +14,4 @@ Every later change of a frozen part needs a row here, with its new hash and the 
 | 2026-12-24 | engine | `391fff85a77d2a9b421f17508ad019b3a668e1847c1229d55a2134fc93b96683` | One name for the types of events, and numpy in the list of the consumer's packages |
 | 2026-12-24 | packages | `2742eb4b248d301814b66eff41e6acd7cd748531d11e6f9e6aad21c808eed5bf` | One name for the types of events, and numpy in the list of the consumer's packages |
 | 2026-12-24 | engine | `d0044f3ded305f8617014671bcd090b09dccbf2f9811c47b9cac28d59144c92e` | Add the rebuild of Valkey from Kafka |
+| 2026-12-24 | experiments | `6548a215956faec47c6ef5ac2bd4a6aec68891aa0eb02d3b67c1193848e308b4` | Add the recorder that puts the evaluated code beside the live API |
