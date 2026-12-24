@@ -8,3 +8,4 @@ Every later change of a frozen part needs a row here, with its new hash and the 
 | --- | --- | --- | --- |
 | 2026-12-24 | engine | `4a91813efe7d0993c74e7c0ff7250e078933813f20c7070ed8230994c956e3a7` | Add the bundle that the live engine serves: its loader, and the job that writes it. Existing code is untouched |
 | 2026-12-24 | experiments | `e6267b163571b9ae7323bdb040ab590e798ec7b0d2dddf83f5e0f4d7b4c781c8` | Add the job that writes the bundle for the live engine. Existing code is untouched |
+| 2026-12-24 | packages | `f144538580705d66c57cce1e1d7383207824762044462398db8bd1196a493dc4` | Add the packages of the API and of the migrations. No version of an older package changes |
