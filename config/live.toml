@@ -3,14 +3,15 @@
 
 [deadlines] # section 10 of docs/PRD.md
 total_ms = 150    # FAIL-1: from the last byte of a request to its answer
-valkey_ms = 20    # slower counts as "did not answer"
+valkey_ms = 20    # one call. Slower counts as "did not answer"
+valkey_all_ms = 50 # all calls before the decision, with our own waiting for a thread
 kafka_ms = 50     # slower goes to the spool
 postgres_ms = 20  # only looks for an old answer to the same ID. Without it the decision goes on
 
 [load] # PERF-2
-most_at_once = 32     # more requests at the same time get 503 at once, and never wait in a line
+most_at_once = 16     # more requests at the same time get 503 at once, and never wait in a line
 body_bytes = 16_384   # SEC-20
-threads = 32          # for waiting on Valkey
+threads = 16          # for waiting on Valkey
 scoring_threads = 2   # XGBoost works outside Python's lock, so a second one helps
 
 [breaker] # after this many failures in a row, nothing waits for a dead service any more

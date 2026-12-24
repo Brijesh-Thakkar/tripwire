@@ -204,7 +204,13 @@ class World:
 def config(**changes: dict[str, int]) -> LiveConfig:
     """Return the real limits with some changes, and more time, because a test computer is busy."""
     base = CONFIG.model_dump()
-    base["deadlines"] = {"total_ms": 3_000, "valkey_ms": 500, "kafka_ms": 200, "postgres_ms": 500}
+    base["deadlines"] = {
+        "total_ms": 3_000,
+        "valkey_ms": 500,
+        "valkey_all_ms": 500,
+        "kafka_ms": 200,
+        "postgres_ms": 500,
+    }
     for part, values in changes.items():
         base[part] |= values
     return LiveConfig.model_validate(base)

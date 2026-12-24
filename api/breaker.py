@@ -34,8 +34,10 @@ class NoAnswerError(Exception):
 class Guard:
     """Calls Valkey in a thread, and never waits longer than allowed.
 
-    The time limit of a socket does not cover the search for its address, which can hang when a
-    container is gone. So the caller stops waiting by its own clock.
+    The socket has its own limit, which is the 20 ms of a slow Valkey. It does not cover the search
+    for the address, which can hang when a container is gone. So the caller also stops waiting by
+    its own clock. That limit is longer, or a busy moment in this program would look like a slow
+    Valkey, and everybody would get a weaker decision for it.
     """
 
     def __init__(self, breaker: Breaker, threads: Executor) -> None:

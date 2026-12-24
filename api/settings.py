@@ -32,6 +32,7 @@ class StartError(Exception):
 class Deadlines(Strict):
     total_ms: Above0
     valkey_ms: Above0
+    valkey_all_ms: Above0
     kafka_ms: Above0
     postgres_ms: Above0
 

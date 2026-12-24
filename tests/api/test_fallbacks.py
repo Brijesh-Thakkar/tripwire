@@ -51,7 +51,7 @@ def test_the_main_and_the_backup_model_are_not_the_same(tmp_path: Path) -> None:
 
 def test_a_slow_valkey_costs_little_time_and_then_none(tmp_path: Path) -> None:
     async def go() -> None:
-        live = config(deadlines={"valkey_ms": 20})
+        live = config(deadlines={"valkey_all_ms": 50})
         async with running(tmp_path, live=live) as world:
             world.state.slow = 0.3
             for number in range(4):

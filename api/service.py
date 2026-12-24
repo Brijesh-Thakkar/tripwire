@@ -99,7 +99,7 @@ class DecisionService:
         self.kafka = Breaker(failures)
         self._running: dict[str, _Running] = {}
         self._recent = Recent(config.repeats.remember)
-        self._missed: deque[tuple[Payment, Decision]] = deque()
+        self._missed: deque[tuple[Payment, Decision]] = deque(maxlen=MISSED)
         self._lost_count = False  # more payments were missed than can be remembered
         self._later: set[asyncio.Task[Any]] = set()
         self._loops: list[asyncio.Task[None]] = []
@@ -196,7 +196,7 @@ class DecisionService:
     ) -> Action:
         loop, limits, name = asyncio.get_running_loop(), self._config.deadlines, paid.payment_id
         end = begin + limits.total_ms / 1_000
-        valkey_end = loop.time() + limits.valkey_ms / 1_000
+        valkey_end = loop.time() + limits.valkey_all_ms / 1_000
         fallbacks: list[Fallback] = []
 
         stored, peek = self._recent.get(name), None
@@ -315,7 +315,7 @@ class DecisionService:
         if decided.decision.action == "review" and not decided.fallbacks:
             try:
                 got = await self.valkey.call(
-                    self._config.deadlines.valkey_ms / 1_000,
+                    self._config.deadlines.valkey_all_ms / 1_000,
                     partial(self._state.take_slot, day, engine.slots),
                 )
                 if not got:  # somebody took the last one since we looked
@@ -337,7 +337,8 @@ class DecisionService:
     async def _claim(self, name: str, stored: Stored) -> Stored | None:
         try:
             return await self.valkey.call(
-                self._config.deadlines.valkey_ms / 1_000, partial(self._state.claim, name, stored)
+                self._config.deadlines.valkey_all_ms / 1_000,
+                partial(self._state.claim, name, stored),
             )
         except NoAnswerError:
             return None
@@ -351,9 +352,9 @@ class DecisionService:
         fallbacks: list[Fallback],
     ) -> None:
         """Tell the windows about a refusal, and remember a held payment that may become one."""
-        if not in_windows or "windows" in fallbacks:
-            return  # the rebuild reads all of it from Kafka
-        if "valkey" in fallbacks:
+        if not in_windows:
+            return
+        if "valkey" in fallbacks or "windows" in fallbacks:
             self._miss(payment, decision)
             return
         work = None
@@ -364,7 +365,7 @@ class DecisionService:
             work = partial(self._state.hold, payment, answer_by_ms)
         if work:
             try:
-                await self.valkey.call(self._config.deadlines.valkey_ms / 1_000, work)
+                await self.valkey.call(self._config.deadlines.valkey_all_ms / 1_000, work)
             except (NoAnswerError, UnknownPaymentError):
                 self._miss(payment, decision)
 
@@ -376,7 +377,7 @@ class DecisionService:
         fallbacks: list[Fallback],
     ) -> None:
         """Count a payment that was made but came too late to be decided."""
-        if in_windows and "valkey" in fallbacks:
+        if in_windows and ("valkey" in fallbacks or "windows" in fallbacks):
             self._miss(payment, decision)
 
     # The record
@@ -456,11 +457,8 @@ class DecisionService:
     # What Valkey missed, and held payments that nobody answered
 
     def _miss(self, payment: Payment, decision: Decision) -> None:
-        if len(self._missed) >= MISSED:
-            self._lost_count = True
-            self._missed.clear()
-        if not self._lost_count:
-            self._missed.append((payment, decision))
+        self._lost_count = self._lost_count or len(self._missed) == MISSED
+        self._missed.append((payment, decision))  # this drops the oldest one if there are too many
 
     async def _watch(self) -> None:
         """Find out when Valkey is back, and do what waited for it."""
@@ -496,13 +494,13 @@ class DecisionService:
         say("Valkey answers again")
 
     async def _catch_up(self) -> None:
-        """Count the payments that Valkey missed, if it still has all the others."""
-        whole = await self.valkey.call(1.0, self._state.is_whole)
-        if not whole or self._lost_count:
-            # Too much is missing. The rebuild reads all of it from Kafka.
-            await self.valkey.call(1.0, self._state.mark_broken)
-            self._missed.clear()
+        """Count the payments that Valkey missed. What is counted already changes nothing."""
+        if not await self.valkey.call(1.0, self._state.is_whole):
+            # Wiped. The rebuild reads the old ones from Kafka, and the newest are still here.
             self._lost_count = False
+            return
+        if self._lost_count:
+            await self.valkey.call(1.0, self._state.mark_broken)  # only a rebuild can help
             return
         while self._missed:
             payment, decision = self._missed[0]

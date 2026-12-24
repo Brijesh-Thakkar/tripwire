@@ -81,6 +81,7 @@ def valkey_client(host: str, user: str, password: str, wait_ms: int, connections
         socket_connect_timeout=seconds,
         retry=Retry(NoBackoff(), 0),
         max_connections=connections + 4,
+        driver_info=None,  # naming itself needs a right that this login does not have
     )
 
 
