@@ -52,7 +52,6 @@ class BreakerSettings(Strict):
 class Repeats(Strict):
     remember: Above0
     valkey_keep_hours: Above0
-    postgres_keep_days: Above0
 
 
 class SpoolSettings(Strict):
