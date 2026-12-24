@@ -69,7 +69,7 @@ services:
     <<: *hardening
     image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
     user: valkey
-    mem_limit: 256m
+    mem_limit: 512m
     command: [valkey-server, /etc/valkey/valkey.conf]
     volumes:
       - ./config/valkey/valkey.conf:/etc/valkey/valkey.conf:ro
@@ -115,6 +115,117 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # Runs once and stops. Adds the roles that are newer than the database volume.
+  postgres-init:
+    <<: *hardening
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: postgres
+    mem_limit: 64m
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        PGPASSWORD="$$(cat /run/secrets/postgres-superuser.password)"
+        exec psql --quiet --no-psqlrc --host=postgres --username=postgres --dbname=tripwire
+        --file=/etc/tripwire/roles.sql
+    environment:
+      PGREQUIREAUTH: scram-sha-256
+    volumes:
+      - ./config/postgres/roles.sql:/etc/tripwire/roles.sql:ro
+    tmpfs:
+      - /var/lib/postgresql:size=1m # unused, but the image would add a volume
+    secrets: [postgres-superuser.password, postgres-storage.password]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Runs once and stops. Creates and changes the tables, as `migrator`.
+  migrate:
+    <<: *hardening
+    build: &image
+      context: .
+      dockerfile: Dockerfile
+      target: migrate
+    mem_limit: 128m
+    secrets: [postgres-migrator.password]
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+
+  # Runs once and stops. Fills Valkey from Kafka if it is empty, as it is after every start.
+  windows:
+    <<: *hardening
+    build:
+      <<: *image
+      target: store
+    mem_limit: 768m # it holds 30 days of events
+    command: [python, -m, consumers.rebuild, --if-needed]
+    secrets: [kafka-storage.properties, valkey-api.password]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+
+  # Copies decisions and labels from Kafka to Postgres.
+  storage:
+    <<: *hardening
+    build:
+      <<: *image
+      target: store
+    mem_limit: 256m
+    restart: unless-stopped
+    tmpfs: ["/tmp:size=1m"]
+    secrets: [kafka-storage.properties, postgres-storage.password]
+    healthcheck:
+      # It touches this file on each round.
+      test: [CMD-SHELL, "find /tmp/alive -mmin -0.5 | grep -q ."]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+
+  # Decides payments. The public deployment sets TRIPWIRE_DECISIONS to off (SEC-14).
+  api:
+    <<: *hardening
+    build:
+      <<: *image
+      target: serve
+    mem_limit: 350m # HOST-9
+    restart: unless-stopped
+    environment:
+      TRIPWIRE_DECISIONS: "on"
+    volumes:
+      - spool:/spool
+    tmpfs: ["/tmp:size=1m"]
+    secrets:
+      - api-service.token
+      - kafka-api.properties
+      - valkey-api.password
+      - postgres-api.password
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/healthz", timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      windows:
+        condition: service_completed_successfully
+
   # The integration tests: `make itest`, and `make parity` with more payments.
   itest:
     <<: *hardening
@@ -128,6 +239,7 @@ services:
     tmpfs:
       - /tmp:size=32m
     secrets:
+      - api-service.token
       - kafka-api.properties
       - kafka-storage.properties
       - valkey-api.password
@@ -135,12 +247,11 @@ services:
       - postgres-migrator.password
       - postgres-pipeline.password
       - postgres-api.password
+      - postgres-storage.password
     depends_on:
-      kafka-init:
-        condition: service_completed_successfully
-      valkey:
+      api:
         condition: service_healthy
-      postgres:
+      storage:
         condition: service_healthy
 
 networks:
@@ -150,6 +261,7 @@ networks:
 volumes:
   kafka-data:
   postgres-data:
+  spool:
 
 # Created by `make secrets`. Each service gets only the files listed under it.
 secrets:
@@ -175,3 +287,7 @@ secrets:
     file: .secrets/postgres-pipeline.password
   postgres-api.password:
     file: .secrets/postgres-api.password
+  postgres-storage.password:
+    file: .secrets/postgres-storage.password
+  api-service.token:
+    file: .secrets/api-service.token

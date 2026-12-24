@@ -1,6 +1,6 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
 	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev money-dev final-eval bundle \
-	seal-test-seeds secrets up down reset itest parity
+	seal-test-seeds secrets up down reset itest parity rebuild-windows replay-dead
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -113,11 +113,19 @@ seal-test-seeds:
 secrets:
 	scripts/make-local-secrets.sh
 
-# Starts Kafka, Valkey and Postgres, waits until they are healthy, then creates topics and rules.
+# Starts everything (HOST-8), and waits until it is healthy. The one-time jobs run on the way:
+# topics and rules, database roles and tables, and the live windows from the events in Kafka.
 up:
-	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
-	docker compose up --detach --wait --wait-timeout 180 kafka valkey postgres
-	docker compose run --rm kafka-init
+	@scripts/make-local-secrets.sh --missing
+	docker compose up --build --detach --wait --wait-timeout 240 api storage
+
+# Wipes the live windows in Valkey and rebuilds them from Kafka (STR-6). Payments go on meanwhile.
+rebuild-windows:
+	docker compose run --rm windows python -m consumers.rebuild
+
+# Tries the events that the storage consumer put aside again, after a fix (STR-5).
+replay-dead:
+	docker compose run --rm --no-deps storage python -m consumers.replay_dead
 
 # Stops the stack and keeps its data.
 down:
@@ -131,12 +139,12 @@ reset:
 
 # Tests logins and rights against the real services. Starts them if needed.
 itest:
-	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
+	@scripts/make-local-secrets.sh --missing
 	docker compose --profile test run --build --rm itest
 
 # Replays 50,000 payments through both feature stores and compares every value (FEAT-4).
 parity:
-	@[ -d .secrets ] || $(MAKE) --no-print-directory secrets
+	@scripts/make-local-secrets.sh --missing
 	PARITY_PAYMENTS=50000 docker compose --profile test run --build --rm itest \
 		pytest -m integration -p no:cacheprovider -p no:hypothesispytest -s \
 		tests/integration/test_features.py -k same_values
