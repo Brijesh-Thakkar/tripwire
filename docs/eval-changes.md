@@ -10,3 +10,4 @@ Every later change of a frozen part needs a row here, with its new hash and the 
 | 2026-12-24 | experiments | `e6267b163571b9ae7323bdb040ab590e798ec7b0d2dddf83f5e0f4d7b4c781c8` | Add the job that writes the bundle for the live engine. Existing code is untouched |
 | 2026-12-24 | packages | `f144538580705d66c57cce1e1d7383207824762044462398db8bd1196a493dc4` | Add the packages of the API and of the migrations. No version of an older package changes |
 | 2026-12-24 | engine | `29e18377d361818baa8607aee27027f940eead7b32f539c54461bbd047ed349a` | Add what the live engine does with one payment, its events and its fallbacks. Rules can say which of them fit |
+| 2026-12-24 | engine | `cc0fee01ff4728a96e0cb0b11f37e88e90d5c8ef2b005eb2a5b866ce774617e7` | Add the check of the event schemas |
