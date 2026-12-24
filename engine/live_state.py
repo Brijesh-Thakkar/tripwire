@@ -136,9 +136,11 @@ class LiveState:
             return False
         return True
 
-    def set_slots(self, day: int, taken: int) -> None:
-        self._client.hset(self._slots, str(day), str(taken))
-        self._client.pexpire(self._slots, 3 * DAY)
+    def add_slots(self, day: int, taken: int) -> None:
+        """Count slots that were taken before Valkey was wiped."""
+        if taken:
+            self._client.hincrby(self._slots, str(day), taken)
+            self._client.pexpire(self._slots, 3 * DAY)
 
     # Held payments that count as refused if nobody answers (DEC-2, SEC-4)
 
