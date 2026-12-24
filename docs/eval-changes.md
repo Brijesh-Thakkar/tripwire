@@ -1,0 +1,10 @@
+# Changes after the evaluation was frozen
+
+`config/eval-freeze.json` was written on 2026-12-24. The final evaluation runs in a separate copy, at the merged commit c1c8f24, so nothing here reaches it.
+
+Every later change of a frozen part needs a row here, with its new hash and the reason. `tests/experiments/test_final_eval.py` and `make final-eval` check it. The newest row of a part counts. None of these changes alters how a payment is decided. The proof is the replay in `tests/integration/test_replay.py`.
+
+| Date | Part | New hash | Reason |
+| --- | --- | --- | --- |
+| 2026-12-24 | engine | `4a91813efe7d0993c74e7c0ff7250e078933813f20c7070ed8230994c956e3a7` | Add the bundle that the live engine serves: its loader, and the job that writes it. Existing code is untouched |
+| 2026-12-24 | experiments | `e6267b163571b9ae7323bdb040ab590e798ec7b0d2dddf83f5e0f4d7b4c781c8` | Add the job that writes the bundle for the live engine. Existing code is untouched |
