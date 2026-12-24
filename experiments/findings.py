@@ -73,10 +73,12 @@ def measure(payments: Scored, score: Floats, gates: ModelGates) -> dict[str, Any
 def measure_world(
     folder: Path,
     nothing: Path,
+    before: Path,
     seed: int,
     scores: Mapping[str, Path],
     kind: CalibrationKind,
     tuned: TunedRules,
+    old: TunedRules,
     first_day: int,
     out: Path,
 ) -> None:
@@ -85,7 +87,12 @@ def measure_world(
     payments = scored(world, rows)
     rules = Rules(load_rule_book(), tuned, load_registry())
     points = rules.scores(world.log.values[rows]).astype(np.float64)
-    models = {"M0": measure(payments, points, gates)}
+    earlier = Rules(load_rule_book().without_refusals(), old, load_registry())
+    first = earlier.scores(world.log.values[rows]).astype(np.float64)
+    models = {
+        "M0": measure(payments, points, gates),
+        "M0-old": measure(payments, first, gates),
+    }
     for name, saved in scores.items():
         with np.load(saved / "scores.npz") as score:
             p = score[kind]
@@ -100,6 +107,7 @@ def measure_world(
         "frauds": int(payments.is_fraud.sum()),
         "frauds_refused_by_rules": int((payments.is_fraud & ~payments.approved).sum()),
         "money": read_json(folder / "truth" / "money.json"),
+        "money_old_rules": read_json(before / "truth" / "money.json"),
         "money_without_rules": read_json(nothing / "truth" / "money.json"),
         "models": models,
         "reported_share": reported_share_facts(world),

@@ -5,11 +5,14 @@ Its best cut-offs are then found exactly, just as a model finds its own trees in
 baseline is not held back. The lowest true cost wins, among those that touch few enough genuine
 payments.
 
+The search has three steps: random points, then small changes around the best of them, and then the
+rules about refusals, on the run in which the other rules decide.
+
 Nobody reacts here: a blocked fraudster does not try again, and a thief whose card test is refused
 still cashes out. The real cost and the real false-alarm rate come from the closed loop.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -143,6 +146,26 @@ def draw_points(book: RuleBook, seed: int, trial: int) -> dict[str, int]:
     }
 
 
+def judge(
+    book: RuleBook,
+    payments: Payments,
+    costs: Outcomes,
+    slots: int,
+    false_alarms: float,
+    points: Mapping[str, int],
+    number: int,
+) -> Trial:
+    """Find the best cut-offs for these points."""
+    scores = np.zeros(len(payments.day), dtype=np.int64)
+    for place, name in enumerate(book.names):
+        if points[name]:
+            scores[payments.fits[:, place]] += points[name]
+    hold, block, cost, rate = best_cut_offs(
+        scores, payments, costs, slots, book.point_step, false_alarms
+    )
+    return Trial(number, TunedRules(points=dict(points), hold=hold, block=block), cost, rate)
+
+
 def search(
     book: RuleBook,
     payments: Payments,
@@ -151,18 +174,53 @@ def search(
     trials: int,
     seed: int,
 ) -> list[Trial]:
-    costs = Outcomes.of(payments, economics, book.last_resort)
-    found = []
-    for number in range(trials):
-        points = draw_points(book, seed, number)
-        scores = np.zeros(len(payments.day), dtype=np.int64)
-        for place, name in enumerate(book.names):
-            scores[payments.fits[:, place]] += points[name]
-        hold, block, cost, rate = best_cut_offs(
-            scores, payments, costs, economics.reviews_per_day, book.point_step, false_alarms
-        )
-        rules = TunedRules(points=points, hold=hold, block=block)
-        found.append(Trial(number, rules, cost, rate))
+    """Try random points. Trial 0 is what was written by hand."""
+    costs, slots = Outcomes.of(payments, economics, book.last_resort), economics.reviews_per_day
+    return [
+        judge(book, payments, costs, slots, false_alarms, draw_points(book, seed, number), number)
+        for number in range(trials)
+    ]
+
+
+def change_points(
+    book: RuleBook, points: Mapping[str, int], movable: Sequence[str], rng: np.random.Generator
+) -> dict[str, int]:
+    """Move one to three of these rules by one to three steps, inside their ranges."""
+    ranges, step, changed = {r.name: r.range for r in book.rules}, book.point_step, dict(points)
+    for name in rng.choice(movable, size=min(int(rng.integers(1, 4)), len(movable)), replace=False):
+        low, high = ranges[str(name)]
+        move = int(rng.integers(1, 4)) * step * (1 if rng.random() < 0.5 else -1)
+        moved = min(max(points[str(name)] + move, low), high)
+        if moved == points[str(name)]:  # it stood at the edge, so go the other way
+            moved = min(max(points[str(name)] - move, low), high)
+        changed[str(name)] = moved
+    return changed
+
+
+def climb(
+    book: RuleBook,
+    payments: Payments,
+    economics: Economics,
+    false_alarms: float,
+    start: Mapping[str, int],
+    movable: Sequence[str],
+    trials: int,
+    seed: int,
+) -> list[Trial]:
+    """Change a few points at a time, and go on from the cheapest set so far.
+
+    Trial 0 is the start itself, and `trials` changes follow. No set is tried twice.
+    """
+    costs, slots = Outcomes.of(payments, economics, book.last_resort), economics.reviews_per_day
+    rng = np.random.default_rng([seed, 1_000])
+    found = [judge(book, payments, costs, slots, false_alarms, start, 0)]
+    seen = {tuple(start[name] for name in book.names)}
+    while len(found) <= trials:
+        points = change_points(book, cheapest(found).rules.points, movable, rng)
+        key = tuple(points[name] for name in book.names)
+        if key not in seen:
+            seen.add(key)
+            found.append(judge(book, payments, costs, slots, false_alarms, points, len(found)))
     return found
 
 

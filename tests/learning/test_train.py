@@ -102,6 +102,36 @@ def test_ignoring_the_delay_predicts_too_little_fraud() -> None:
     assert predicted[0] < 0.85 * predicted[1]
 
 
+def test_lc_trains_like_l0_and_only_calibrates_in_another_way() -> None:
+    start, stop = future()
+    wrong, middle, main = (fit(method=method) for method in ("L0", "L0-delay", "LC"))
+    assert wrong.data_sha256 == middle.data_sha256 == main.data_sha256
+    raw = main.raw(LOG, start, stop)
+    assert np.array_equal(raw, wrong.raw(LOG, start, stop))
+    # No analyst's refusal is in the training set (LAB-3).
+    assert [one.source for one in main.sets] == ["reports"]
+    assert LOG.approved[main.sets[0].row].all()
+    predicted = [one.calibrations["platt"].apply(raw).sum() for one in (wrong, middle, main)]
+    assert predicted[0] < predicted[1] < predicted[2]
+
+
+def test_what_exploration_let_through_counts_for_all_like_it() -> None:
+    """EXP-5. Without exploration nothing changes, not even the hash of the set."""
+    plain = fit(method="LC")
+    nothing = dataclasses.replace(LOG, chance=np.full(len(LOG.ids), np.nan))
+    same = fit(nothing, method="LC")
+    assert same.data_sha256 == plain.data_sha256 and same.sets[0].weight is None
+    chance = np.full(len(LOG.ids), np.nan)
+    chance[::7] = 0.1
+    explored = fit(dataclasses.replace(LOG, chance=chance), method="LC")
+    weight = explored.sets[0].weight
+    assert weight is not None and set(weight.tolist()) == {1.0, 10.0}
+    assert (weight == 10).tolist() == (explored.sets[0].row % 7 == 0).tolist()
+    assert explored.data_sha256 != plain.data_sha256
+    with pytest.raises(ValueError, match="weighted"):
+        fit(dataclasses.replace(LOG, chance=chance), method="LC", params=LINE)
+
+
 def test_a_feature_with_a_certain_direction_never_lowers_the_risk(trained: Trained) -> None:
     rows = np.repeat(LOG.values[-200:], 12, axis=0)
     names = every_feature(REGISTRY)

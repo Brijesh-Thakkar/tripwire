@@ -2,24 +2,27 @@
   "note": "Written by make train-dev from the development worlds. Do not edit",
   "rules": {
     "points": {
-      "device_shared": 30,
-      "device_shared_by_many": 30,
-      "device_burst": 20,
-      "device_tests_cards": 20,
-      "address_shared": 15,
+      "device_shared": 55,
+      "device_shared_by_many": 40,
+      "device_burst": 5,
+      "device_tests_cards": 5,
+      "address_shared": 30,
       "new_device": 15,
-      "new_device_and_large": 20,
+      "new_device_and_large": 10,
       "new_merchant_and_large": 10,
-      "largest_for_card": 10,
-      "large_amount": 10,
-      "card_burst": 10,
-      "night": 5,
-      "risky_merchant": 10,
-      "other_city": 5,
-      "paid_in_a_shop": -20
+      "largest_for_card": 0,
+      "large_amount": 15,
+      "card_burst": 0,
+      "night": 20,
+      "risky_merchant": 20,
+      "other_city": 0,
+      "paid_in_a_shop": -45,
+      "card_refused": 55,
+      "device_refused": 40,
+      "address_refused": 5
     },
     "hold": 35,
-    "block": 70
+    "block": 55
   },
   "models": {
     "M1": {

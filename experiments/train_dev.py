@@ -6,13 +6,14 @@ Finished pieces stay in out/train-dev/, so a stopped run continues where it was.
 import argparse
 import json
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pydantic import TypeAdapter
 
 from engine.features.measures import Observation
 from engine.features.registry import FEATURES, Registry, load_registry
@@ -24,11 +25,12 @@ from experiments.pieces import REPO, Job, Pieces, key_of
 from experiments.results_dev import write_results
 from experiments.rewire import rewire_world
 from experiments.showcase import showcase
-from experiments.tune_rules import Payments, cheapest, search
+from experiments.tune_rules import Payments, cheapest, climb, search
 from experiments.worlds import load_world_run, only, run_and_save
 from learning.log import DAY
 from learning.recipes import (
     LineParams,
+    Method,
     Params,
     Recipe,
     TreeParams,
@@ -68,7 +70,7 @@ def run_nothing(config: SimConfig, seed: int, registry: Registry, folder: Path) 
 def nothing_jobs(
     config: SimConfig, seeds: Sequence[int], registry: Registry, book: RuleBook
 ) -> list[Job]:
-    small = only(registry, book.features)
+    small = only(registry, book.without_refusals().features)
     key = key_of("nothing", config.model_dump(), small.names, files=SIM_FILES)
     return [
         Job(
@@ -81,11 +83,10 @@ def nothing_jobs(
     ]
 
 
-def tune(folders: Sequence[Path], names: Sequence[str], settings: Settings, folder: Path) -> None:
-    """Search the points and cut-offs of D0, over all worlds together."""
-    book, registry = load_rule_book(), only(load_registry(), names)
-    hand = TunedRules(points={rule.name: rule.points for rule in book.rules}, hold=0, block=0)
-    rules, parts = Rules(book, hand, registry), []
+def as_payments(folders: Sequence[Path], book: RuleBook, registry: Registry) -> Payments:
+    """Put the payments of all worlds after each other, with the rules that fit them."""
+    points = TunedRules(points={rule.name: rule.points for rule in book.rules}, hold=0, block=0)
+    rules, parts = Rules(book, points, registry), []
     for number, one in enumerate(folders):
         world = load_world_run(one, number)
         parts.append(
@@ -96,40 +97,71 @@ def tune(folders: Sequence[Path], names: Sequence[str], settings: Settings, fold
                 day=number * 1_000 + world.log.time_ms // DAY,
             )
         )
-    payments = Payments(
+    return Payments(
         *(np.concatenate([getattr(p, field.name) for p in parts]) for field in fields(Payments))
     )
-    limits = load_model_gates()
-    trials = search(
+
+
+def tune_first(folders: Sequence[Path], settings: Settings, folder: Path) -> None:
+    """Search the rules that need no refusal: random points, then small changes of the best.
+
+    `first.json` is the D0 before the small changes, and `chosen.json` the one after them.
+    """
+    book, registry = load_rule_book().without_refusals(), load_registry()
+    payments = as_payments(folders, book, only(registry, book.features))
+    economics, limit = load_economics(), load_model_gates().rules_false_alarms
+    drawn = search(book, payments, economics, limit, settings.search.trials, settings.seed)
+    first = cheapest(drawn).rules
+    changes = settings.search.rule_changes
+    climbed = climb(
+        book, payments, economics, limit, first.points, book.names, changes, settings.seed
+    )
+    write_json(folder / "random.json", [trial.as_dict() for trial in drawn])
+    write_json(folder / "climbed.json", [trial.as_dict() for trial in climbed])
+    write_json(folder / "first.json", first.model_dump())
+    write_json(folder / "chosen.json", cheapest(climbed).rules.model_dump())
+
+
+def tune_refusals(
+    folders: Sequence[Path], first: TunedRules, settings: Settings, folder: Path
+) -> None:
+    """Give points to the rules about refusals, on runs in which something was refused."""
+    book, registry = load_rule_book(), load_registry()
+    payments = as_payments(folders, book, registry)
+    late = [rule.name for rule in book.rules if rule.after_refusals]
+    climbed = climb(
         book,
         payments,
         load_economics(),
-        limits.rules_false_alarms,
-        settings.search.trials,
+        load_model_gates().rules_false_alarms,
+        {**first.points, **dict.fromkeys(late, 0)},
+        late,
+        settings.search.refusal_changes,
         settings.seed,
     )
-    best = cheapest(trials)
-    write_json(folder / "trials.json", [trial.as_dict() for trial in trials])
-    write_json(folder / "chosen.json", best.rules.model_dump())
+    write_json(folder / "climbed.json", [trial.as_dict() for trial in climbed])
+    write_json(folder / "chosen.json", cheapest(climbed).rules.model_dump())
 
 
 def tune_job(
-    pieces: Pieces, nothing: Sequence[Job], names: Sequence[str], settings: Settings
+    name: str, needs: Sequence[Job], work: Callable[[Path], None], settings: Settings, *more: object
 ) -> Job:
     files = [CONFIG / "gates.toml", RULES, CONFIG / "economics.yaml"]
     files += [REPO / "engine" / "rules.py", REPO / "experiments" / "tune_rules.py"]
-    how = settings.search.trials, settings.seed
-    return Job(
-        name="rules",
-        key=key_of([job.key for job in nothing], how, files=files),
-        work=partial(tune, [pieces.folder(job.name) for job in nothing], names, settings),
-        megabytes=1_200,
-    )
+    how = settings.search.model_dump(), settings.seed
+    key = key_of([job.key for job in needs], how, *more, files=files)
+    return Job(name=name, key=key, work=work, megabytes=1_300)
+
+
+def book_of(tuned: TunedRules) -> RuleBook:
+    """Return the rules that these points belong to: all, or those without refusals."""
+    book = load_rule_book()
+    return book if set(tuned.points) == set(book.names) else book.without_refusals()
 
 
 def run_rules(config: SimConfig, seed: int, tuned: TunedRules, folder: Path) -> None:
     """Let the tuned rules decide for the whole time, and save every feature."""
-    registry, book = load_registry(), load_rule_book()
+    registry, book = load_registry(), book_of(tuned)
     rules = Rules(book, tuned, registry)
 
     def decide(found: Observation) -> Action:
@@ -139,12 +171,18 @@ def run_rules(config: SimConfig, seed: int, tuned: TunedRules, folder: Path) -> 
     run_and_save(config, seed, registry, decide, book.last_resort, folder, first)
 
 
-def rules_jobs(config: SimConfig, seeds: Sequence[int], tuned: TunedRules) -> list[Job]:
-    files = [*SIM_FILES, RULES, REPO / "engine" / "rules.py"]
-    key = key_of("rules", config.model_dump(), tuned.model_dump(), files=files)
+def rules_jobs(
+    config: SimConfig, seeds: Sequence[int], tuned: TunedRules, name: str = "d0"
+) -> list[Job]:
+    # What the rules look at, not how far their search may go.
+    rules = [
+        rule.model_dump(include={"name", "when"}, mode="json") for rule in book_of(tuned).rules
+    ]
+    files = [*SIM_FILES, REPO / "engine" / "rules.py"]
+    key = key_of("rules", config.model_dump(), rules, tuned.model_dump(), files=files)
     return [
         Job(
-            name=f"d0-{seed}",
+            name=f"{name}-{seed}",
             key=key_of(key, seed),
             work=partial(run_rules, config, seed, tuned),
             megabytes=SIM_MEGABYTES,
@@ -154,13 +192,23 @@ def rules_jobs(config: SimConfig, seeds: Sequence[int], tuned: TunedRules) -> li
 
 
 MODELS = ("M1", "M2", "M3")
+PARAMS: TypeAdapter[LineParams | TreeParams] = TypeAdapter(Params)
 CHECKED = ("card_count_7d", "card_merchants_7d")  # how much does M3 lean on these two?
+METHOD: Method = "LC"  # of every model, so that the comparison is fair (docs/tuning-log.md)
+OTHER_METHODS: dict[str, Method] = {
+    "M3-L0": "L0",
+    "M3-L0-delay": "L0-delay",
+    "M3-L1": "L1",
+    "M3-L2": "L2",
+}
 VARIANTS = {
     "M1": "M1 logistic regression",
     "M2": "M2 XGBoost without links",
     "M3": "M3 XGBoost with links",
     "M3-L0": "M3, young payments called genuine (L0)",
+    "M3-L0-delay": "M3, L0 with a calibration that knows the delay",
     "M3-L1": "M3, only old payments and reports (L1)",
+    "M3-L2": "M3, L1 averaged with a model of analysts' verdicts (L2)",
     "M3-rewired": "M3 with rewired links",
     "M3-fewer": f"M3 without {' and '.join(CHECKED)}",
     "backup": "Backup model, request features only",
@@ -227,30 +275,35 @@ def search_jobs(study: Study, registry: Registry, settings: Settings) -> list[Jo
     ]
 
 
-def best_params(
-    study: Study, settings: Settings
-) -> tuple[dict[str, Params], dict[str, list[list[float]]]]:
-    """Return the best trial of each model by its mean over the worlds, and every result."""
+def best_params(study: Study, settings: Settings) -> dict[str, Params]:
+    """Return the best trial of each model by its mean over the worlds."""
     chosen: dict[str, Params] = {}
-    found: dict[str, list[list[float]]] = {}
     for model in MODELS:
-        found[model] = [
+        found = [
             read_json(study.pieces.folder(f"search-{model}-{seed}") / "trials.json")
             for seed in study.seeds
         ]
-        chosen[model] = trials_of(model, settings)[int(np.argmax(np.mean(found[model], axis=0)))]
-    return chosen, found
+        chosen[model] = trials_of(model, settings)[int(np.argmax(np.mean(found, axis=0)))]
+    return chosen
+
+
+def kept_params(path: Path = CONFIG / "chosen.json") -> dict[str, Params]:
+    """Return the settings that an earlier search chose."""
+    return {
+        name: PARAMS.validate_python(params) for name, params in read_json(path)["models"].items()
+    }
 
 
 def recipes_of(chosen: Mapping[str, Params], registry: Registry) -> dict[str, Recipe]:
     """Every variant of M3 keeps the settings of M3, so that only one thing changes."""
-    m3 = Recipe(features=every_feature(registry), method="L2", params=chosen["M3"])
+    m3 = Recipe(features=every_feature(registry), method=METHOD, params=chosen["M3"])
     return {
-        "M1": Recipe(features=every_feature(registry), method="L2", params=chosen["M1"]),
-        "M2": Recipe(features=without_links(registry), method="L2", params=chosen["M2"]),
+        "M1": Recipe(features=every_feature(registry), method=METHOD, params=chosen["M1"]),
+        "M2": Recipe(features=without_links(registry), method=METHOD, params=chosen["M2"]),
         "M3": m3,
-        "M3-L0": m3.model_copy(update={"method": "L0"}),
-        "M3-L1": m3.model_copy(update={"method": "L1"}),
+        **{
+            name: m3.model_copy(update={"method": method}) for name, method in OTHER_METHODS.items()
+        },
         "M3-rewired": m3,
         "M3-fewer": m3.model_copy(update={"features": all_but(CHECKED)}),
         "backup": m3.model_copy(update={"features": request_only(registry)}),
@@ -296,22 +349,60 @@ def write_json(path: Path, what: object) -> None:
     path.write_text(json.dumps(what, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def run_study(
+def tune_the_rules(
     config: SimConfig, seeds: Sequence[int], pieces: Pieces, settings: Settings
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Do every stage, and return what was found and what was chosen."""
+) -> dict[str, Any]:
+    """Return D0 before and after the better search, and every trial."""
     registry, book = load_registry(), load_rule_book()
-    first_day = config.schedule.rules_days
     nothing = nothing_jobs(config, seeds, registry, book)
     pieces.run("Worlds without any rule", nothing)
-    tuning = tune_job(pieces, nothing, only(registry, book.features).names, settings)
-    pieces.run("Tune the rules", [tuning])
-    tuned = TunedRules.model_validate(read_json(pieces.folder(tuning.name) / "chosen.json"))
+    without = [pieces.folder(job.name) for job in nothing]
+    one = tune_job("rules", nothing, partial(tune_first, without, settings), settings)
+    pieces.run("Tune the rules", [one])
+    saved = pieces.folder(one.name)
+    old, better = (
+        TunedRules.model_validate(read_json(saved / name)) for name in ("first.json", "chosen.json")
+    )
+    before = rules_jobs(config, seeds, old, "d0-old")
+    pieces.run("Worlds under the first rules", before)
+    under = [pieces.folder(job.name) for job in before]
+    work = partial(tune_refusals, under, better, settings)
+    two = tune_job("rules-refusals", before, work, settings, better.model_dump())
+    pieces.run("Tune the rules about refusals", [two])
+    final = pieces.folder(two.name)
+    return {
+        "old": old,
+        "new": TunedRules.model_validate(read_json(final / "chosen.json")),
+        "trials": {
+            "random points": read_json(saved / "random.json"),
+            "small changes": read_json(saved / "climbed.json"),
+            "rules about refusals": read_json(final / "climbed.json"),
+        },
+    }
+
+
+def run_study(
+    config: SimConfig,
+    seeds: Sequence[int],
+    pieces: Pieces,
+    settings: Settings,
+    kept: Mapping[str, Params] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Do every stage, and return what was found and what was chosen.
+
+    `kept` holds the settings of the models. Without it they are searched again.
+    """
+    registry = load_registry()
+    first_day = config.schedule.rules_days
+    tuning = tune_the_rules(config, seeds, pieces, settings)
+    tuned: TunedRules = tuning["new"]
     study = Study(config, seeds, pieces, rules_jobs(config, seeds, tuned))
     pieces.run("Worlds under the tuned rules", study.rules)
 
-    pieces.run("Search the settings of the models", search_jobs(study, registry, settings))
-    params, trials = best_params(study, settings)
+    if kept is None:
+        pieces.run("Search the settings of the models", search_jobs(study, registry, settings))
+        kept = best_params(study, settings)
+    params = kept
     pieces.run("Rewire the links", rewire_jobs(study, registry, settings))
     recipes = recipes_of(params, registry)
     scoring = score_jobs(study, recipes)
@@ -336,15 +427,20 @@ def run_study(
     measuring = [
         Job(
             name=f"measures-{seed}",
-            key=key_of(study.key("measures", scores, kind, tuned.model_dump()), files=code),
+            key=key_of(
+                study.key("measures", scores, kind, tuned.model_dump(), tuning["old"].model_dump()),
+                files=code,
+            ),
             work=partial(
                 measure_world,
                 folder,
                 pieces.folder(f"nothing-{seed}"),
+                pieces.folder(f"d0-old-{seed}"),
                 seed,
                 {name: pieces.folder(f"score-{name}-{seed}") for name in recipes},
                 kind,
                 tuned,
+                tuning["old"],
                 first_day,
             ),
             megabytes=MODEL_MEGABYTES,
@@ -384,11 +480,11 @@ def run_study(
         "worlds": worlds,
         "names": VARIANTS,
         "calibrations": calibrations,
-        "rule_trials": read_json(pieces.folder(tuning.name) / "trials.json"),
-        "trials": trials,
+        "old_rules": tuning["old"].model_dump(),
+        "rule_trials": tuning["trials"],
         "stories": {
             name: [read_json(pieces.folder(f"score-{name}-{s}") / "story.json") for s in seeds]
-            for name in ("M3", "M3-L0", "M3-L1")
+            for name in ("M3", *OTHER_METHODS)
         },
         "showcase": read_json(pieces.folder(showing.name) / "showcase.json"),
         "chosen": chosen,
@@ -402,11 +498,17 @@ def main(arguments: Sequence[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--results", type=Path, default=REPO / "docs" / "results-dev.md")
     parser.add_argument("--chosen", type=Path, default=CONFIG / "chosen.json")
+    parser.add_argument(
+        "--search", action="store_true", help="search the settings of the models again (LC)"
+    )
     options = parser.parse_args(arguments)
     settings = load_settings()
     pieces = Pieces(options.out, threads=settings.threads)
     begin = time.monotonic()
-    found, chosen = run_study(load_world(options.world), load_seeds().development, pieces, settings)
+    kept = None if options.search else kept_params()
+    found, chosen = run_study(
+        load_world(options.world), load_seeds().development, pieces, settings, kept
+    )
     write_json(options.out / "found.json", found)
     write_json(options.chosen, chosen)
     options.results.write_text(write_results(found, settings, load_model_gates()), encoding="utf-8")

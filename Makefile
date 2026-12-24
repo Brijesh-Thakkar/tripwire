@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev \
+	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev money-dev final-eval \
 	seal-test-seeds secrets up down reset itest parity
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
@@ -86,6 +86,17 @@ feature-report:
 # continues, because finished pieces stay in out/train-dev/. Uses only memory above 3 GB free.
 train-dev:
 	uv run --locked python -u -m experiments.train_dev
+
+# Runs every policy in the closed loop of the six development worlds, and writes docs/money-dev.md.
+# A stopped run continues, because finished worlds stay in out/money-dev/.
+money-dev:
+	uv run --locked python -u -m experiments.money_dev
+
+# ONLY THE OWNER RUNS THIS. Opens the 20 sealed test worlds and writes docs/results.md. It refuses
+# if the code or the seeds changed after the freeze, and logs every run in docs/test-set-log.md.
+# A stopped run continues. A second full run asks for a reason.
+final-eval:
+	uv run --locked python -u -m experiments.final_eval
 
 # The owner runs this once. It makes the secret test seeds and prints only their SHA-256 (SIM-7).
 seal-test-seeds:

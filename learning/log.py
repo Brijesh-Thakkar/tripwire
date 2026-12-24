@@ -54,6 +54,19 @@ class Log:
     approved: Bools
     settled_ms: Ints  # when the bank knew whether it approved
     labels: Labels
+    # EXP-1: the chance with which exploration let a would-be block through. NaN for all others.
+    chance: Floats | None = None
+
+    def weights(self, row: Ints) -> Floats | None:
+        """Return 1 / chance for what exploration approved and 1 for the rest, or None if all are 1.
+
+        One payment that went through stands for all the would-be blocks like it (EXP-5).
+        """
+        if self.chance is None:
+            return None
+        chance = self.chance[row]
+        explored = ~np.isnan(chance) & self.approved[row]
+        return np.where(explored, 1 / chance, 1.0) if explored.any() else None
 
     def columns(self, names: Sequence[str]) -> list[int]:
         """Return the places of these features. An unknown name is an error."""

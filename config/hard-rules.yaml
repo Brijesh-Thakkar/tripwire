@@ -1,0 +1,20 @@
+# The hard rules (DEC-3). They come before the model, are few, and always refuse.
+# Each has an owner, a reason and a day after which it no longer works, so that nobody forgets it.
+#
+# The simulator never sends a stolen-card report or a card's limit, so the first two never fire in
+# the results. A customer's fraud report is not a stolen-card report: in the simulator, customers
+# go on using their card after one.
+
+rules:
+  - name: card_reported_stolen
+    owner: card security team
+    reason: "The holder reported this card as stolen, so whoever pays now is not the holder"
+    expires: 2027-12-31
+  - name: above_card_limit
+    owner: credit team
+    reason: "The amount is above the limit of this card, if the limit is known"
+    expires: 2027-12-31
+  - name: invalid_data
+    owner: engine team
+    reason: "The payment breaks the rules of the API, so no feature of it can be trusted"
+    expires: 2027-12-31

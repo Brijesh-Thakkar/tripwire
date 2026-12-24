@@ -36,6 +36,7 @@ class Condition(Strict):
 
 class Rule(Strict):
     name: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+    after_refusals: bool = False  # it looks at refusals, so it needs a run in which something is
     when: Annotated[tuple[Condition, ...], Field(min_length=1, strict=False)]
     points: Whole
     range: Annotated[tuple[Whole, Whole], Field(strict=False)]
@@ -44,7 +45,7 @@ class Rule(Strict):
 class RuleBook(Strict):
     point_step: Annotated[int, Field(ge=1)]
     last_resort: Literal["approve", "block"]
-    rules: Annotated[tuple[Rule, ...], Field(min_length=1, max_length=15, strict=False)]
+    rules: Annotated[tuple[Rule, ...], Field(min_length=1, max_length=18, strict=False)]
 
     @model_validator(mode="after")
     def _match(self) -> Self:
@@ -65,6 +66,11 @@ class RuleBook(Strict):
     @property
     def features(self) -> tuple[str, ...]:
         return tuple(sorted({one.feature for rule in self.rules for one in rule.when}))
+
+    def without_refusals(self) -> "RuleBook":
+        """Return the rules that make sense before anything was ever refused."""
+        kept = tuple(rule for rule in self.rules if not rule.after_refusals)
+        return self.model_copy(update={"rules": kept})
 
 
 class TunedRules(Strict):

@@ -16,9 +16,10 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+WORLD_MEGABYTES = 3_340  # one world, at the measured peak of 2,901 with 15% on top
 SPARE_MEGABYTES = 3_000  # for everything else on this computer
 SPARE_CORES = 2
-PATIENCE_SECONDS = 600
+PATIENCE_SECONDS = 3_600  # other programs come and go
 
 
 def key_of(*parts: object, files: Iterable[Path] = ()) -> str:
@@ -92,7 +93,7 @@ class Pieces:
         context = get_context("spawn")
         running: dict[str, tuple[Job, float]] = {}
         processes: dict[str, BaseProcess] = {}
-        idle_since = begin
+        idle_since, told = begin, False
         while waiting or processes:
             for name, process in list(processes.items()):
                 if process.is_alive():
@@ -106,7 +107,9 @@ class Pieces:
                     raise RuntimeError(f"{name} failed with exit code {process.exitcode}")
                 done = total - len(waiting) - len(processes)
                 seconds = time.monotonic() - started
-                self._note(f"  {name} done in {seconds:,.0f} s ({done} of {total})")
+                left = (time.monotonic() - begin) / done * (total - done) / 60
+                more = f", about {left:,.0f} min left" if total > done else ""
+                self._note(f"  {name} done in {seconds:,.0f} s ({done} of {total}{more})")
             if waiting and len(processes) < self._most:
                 growth = sum(
                     max(one.megabytes - used_megabytes(processes[name].pid or 0), 0)
@@ -120,7 +123,10 @@ class Pieces:
                     running[job.name] = job, time.monotonic()
                     continue
             if processes:
-                idle_since = time.monotonic()
+                idle_since, told = time.monotonic(), False
+            elif not told and time.monotonic() - idle_since > 5:
+                needed, told = waiting[0].megabytes + SPARE_MEGABYTES, True
+                self._note(f"  waiting until {needed:,} MB are free, now {available_megabytes():,}")
             elif time.monotonic() - idle_since > PATIENCE_SECONDS:
                 raise MemoryError(
                     f"{waiting[0].name} needs {waiting[0].megabytes} MB besides the "

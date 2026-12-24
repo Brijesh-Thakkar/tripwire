@@ -1,0 +1,26 @@
+# How the policies decide. What depends on a world's own data (the cut-off of D1, the price of
+# touching a genuine customer, the base price of a review slot) is worked out for each world, only
+# from days before the scoring period, and is stored with every decision.
+
+false_alarms = 0.005  # DEC-1: every policy aims at this share of genuine payments, blocked or held
+highest_touch_price_paise = 100_000_000 # the search stops here: more than any refusal can cost
+
+[slots] # DEC-2, see engine/decisions/queue.py
+unit_paise = 5_000    # 50 rupees: lets a price that starts at 0 move
+strength = 3.0        # a third of the day's slots ahead of the usual pace makes a slot 2.7 times dearer
+
+[caution] # SEC-4, see engine/decisions/caution.py
+free = 2              # a genuine customer may be refused twice, and nothing changes
+step = 0.7            # each further refusal within a day doubles the odds of fraud
+
+[cut_offs] # D1: the cut-offs that are tried on each world's own past
+lowest = 0.001
+highest = 0.999
+count = 400           # evenly spaced in log-odds
+
+[exploration] # EXP-1 and EXP-2, see engine/decisions/explore.py
+most = 0.20           # chance of letting a would-be block through, near the boundary
+least = 0.01          # and for near-certain fraud
+certain = 0.95        # which begins at this p
+highest_amount_paise = 500_000 # 5,000 rupees
+budget_share = 0.03   # of a day's expected fraud loss. Then exploration stops until midnight

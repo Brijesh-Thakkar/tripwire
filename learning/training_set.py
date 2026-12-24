@@ -30,6 +30,7 @@ class TrainingSet:
     is_fraud: Bools  # as known at the cut-off, not the truth
     sample_rate: float  # the share of genuine payments that was kept
     sha256: str  # of the definition and of all its content
+    weight: Floats | None = None  # None: every payment counts once
 
 
 def reported_fraud(log: Log, cut_off_ms: int) -> Bools:
@@ -118,4 +119,7 @@ def _finish(
     digest = hashlib.sha256(json.dumps(definition, sort_keys=True).encode())
     for part in (log.ids[row], fraud[row], log.values[row][:, log.columns(features)]):
         digest.update(np.ascontiguousarray(part).tobytes())
-    return TrainingSet(source, cut_off_ms, row, fraud[row], sample_rate, digest.hexdigest())
+    weight = log.weights(row)
+    if weight is not None:
+        digest.update(weight.tobytes())
+    return TrainingSet(source, cut_off_ms, row, fraud[row], sample_rate, digest.hexdigest(), weight)

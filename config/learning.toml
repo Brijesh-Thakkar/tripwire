@@ -15,6 +15,8 @@ tail_share = 0.01       # the methods are compared on the riskiest 1%, which the
 [search]
 trials = 30             # for the rules and for each model
 rounds = [0, 2]         # of the five trainings, those that a trial is judged on, to save time
+rule_changes = 90       # small changes around the best random set of points
+refusal_changes = 30    # and of the three rules about refusals, on the run where the others decide
 
 [logistic]
 sample_rates = [0.02, 0.05, 0.1] # share of genuine payments kept

@@ -56,9 +56,17 @@ def test_one_payment_and_a_table_agree(values: list[int]) -> None:
     assert RULES.scores(table).tolist() == [RULES.score(row)] * 2
 
 
-def test_the_book_has_10_to_15_rules_and_real_features() -> None:
-    assert 10 <= len(BOOK.rules) <= 15
+def test_the_book_has_10_to_15_rules_and_three_about_refusals() -> None:
+    first = BOOK.without_refusals()
+    assert 10 <= len(first.rules) <= 15
+    assert len(BOOK.rules) - len(first.rules) == 3
     assert set(BOOK.features) <= set(REGISTRY.names)
+
+
+def test_exactly_the_rules_about_refusals_are_marked() -> None:
+    for rule in BOOK.rules:
+        looks = any(REGISTRY.by_name[one.feature].measure == "declines" for one in rule.when)
+        assert looks == rule.after_refusals, rule.name
 
 
 @pytest.mark.parametrize(

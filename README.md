@@ -10,7 +10,7 @@ Early build. The simulator is complete: genuine customers, eight fraud types, re
 
 ## Results
 
-The headline results are not measured yet: they come from 20 sealed test worlds. [Results on the development worlds](docs/results-dev.md) are simulated and optimistic, because the settings were chosen on the same worlds.
+The headline results are not measured yet: they come from 20 sealed test worlds. [Results on the development worlds](docs/results-dev.md) are simulated and optimistic, because the settings were chosen on the same worlds. So are the [costs of each policy](docs/money-dev.md) there.
 
 ## Develop
 

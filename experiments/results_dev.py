@@ -7,12 +7,12 @@ import numpy as np
 
 from engine.features.values import rupees
 from experiments.measure import Interval, ModelGates, paired_interval
-from learning.recipes import draw_line, draw_trees
 from learning.settings import Settings
 
 LABEL = "*Development worlds, simulated.*"
 World = Mapping[str, Any]
 MAIN = ("M0", "M1", "M2", "M3")
+LATE = ("M3-L0", "M3-L0-delay", "M3", "M3-L1", "M3-L2")
 
 
 def percent(value: float, digits: int = 1) -> str:
@@ -31,7 +31,11 @@ class Results:
         self.settings = settings
         self.gates = gates
         self.worlds: list[World] = found["worlds"]
-        self.names = {"M0": "M0 tuned rules (D0)", **found["names"]}
+        self.names = {
+            "M0": "M0 tuned rules (D0)",
+            "M0-old": "M0 before the better search",
+            **found["names"],
+        }
 
     def each(self, model: str, read: Callable[[Any], float]) -> list[float]:
         return [float(read(world["models"][model])) for world in self.worlds]
@@ -84,6 +88,50 @@ class Results:
             "Cost, D0",
         ]
         return table(head, rows)
+
+    def old_and_new_rows(self) -> list[str]:
+        """Compare D0 before and after the better search, both in the closed loop."""
+        rows, parts = [], ("money_old_rules", "money")
+        for world in self.worlds:
+            old, new = (world[part] for part in parts)
+            rows.append(
+                [
+                    str(world["seed"]),
+                    rupees(old["cost_paise"]),
+                    rupees(new["cost_paise"]),
+                    f"{new['cost_paise'] / old['cost_paise'] - 1:+.1%}",
+                    *(percent(one["false_alarm_rate"], 2) for one in (old, new)),
+                    *(percent(one["fraud_value_stopped"]) for one in (old, new)),
+                ]
+            )
+        old_total, new_total = (sum(w[part]["cost_paise"] for w in self.worlds) for part in parts)
+
+        def mean(part: str, name: str) -> float:
+            return float(np.mean([world[part][name] for world in self.worlds]))
+
+        change = f"{new_total / old_total - 1:+.1%}"
+        rows.append(
+            [
+                "**All, or mean**",
+                rupees(old_total),
+                rupees(new_total),
+                f"**{change}**",
+                *(percent(mean(part, "false_alarm_rate"), 2) for part in parts),
+                *(percent(mean(part, "fraud_value_stopped")) for part in parts),
+            ]
+        )
+        head = ["World", "Cost, old D0", "Cost, new D0", "Change"]
+        head += ["False alarms, old", "new", "Fraud value stopped, old", "new"]
+        return table(head, rows)
+
+    def points_rows(self) -> list[str]:
+        old, new = self.found["old_rules"], self.found["chosen"]["rules"]
+        rows = [
+            [name, str(old["points"].get(name, "not there")), str(points)]
+            for name, points in new["points"].items()
+        ]
+        rows += [[f"**{cut} from**", str(old[cut]), str(new[cut])] for cut in ("hold", "block")]
+        return table(["Rule", "Old points", "New points"], rows)
 
     def precision_rows(self, models: Sequence[str]) -> list[str]:
         rows = []
@@ -188,12 +236,12 @@ class Results:
     def set_rows(self) -> list[str]:
         """Describe the training sets of the first world."""
         rows = []
-        for name in ("M3-L0", "M3"):
+        for name in ("M3", "M3-L2"):
             for one in self.found["stories"][name][0]:
                 for part in one["sets"]:
                     rows.append(
                         [
-                            "L0" if name == "M3-L0" else "L1 and L2",
+                            "L0, L0 with the delay, LC" if name == "M3" else "L1 and L2",
                             part["source"],
                             str(one["cut_off_day"]),
                             f"{part['payments']:,}",
@@ -300,37 +348,23 @@ class Results:
         return lines
 
     def trial_rows(self) -> list[str]:
-        trials, rows = self.found["trials"], []
-        for number in range(len(trials["M3"][0])):
-            tree, line = draw_trees(self.settings, number), draw_line(self.settings, number)
-            means = [float(np.mean(trials[model], axis=0)[number]) for model in ("M1", "M2", "M3")]
-            rule = self.found["rule_trials"][number]
-            rows.append(
-                [
-                    str(number),
-                    f"{rule['hold']} / {rule['block']}",
-                    rupees(rule["cost_paise"]),
-                    percent(rule["false_alarm_rate"], 2),
-                    f"{line.sample_rate:g}, {line.penalty:g}",
-                    f"{means[0]:.4f}",
-                    f"{tree.sample_rate:g}, {tree.count}, {tree.depth}, {tree.rate:g}, "
-                    f"{tree.min_child_weight:g}, {tree.rows:g}, {tree.columns:g}, {tree.l2:g}",
-                    f"{means[1]:.4f}",
-                    f"{means[2]:.4f}",
-                ]
-            )
-        head = [
-            "Trial",
-            "Rules: hold / block",
-            "Cost of the rules",
-            "False alarms",
-            "M1: sample rate, penalty",
-            "M1",
-            "Trees: sample rate, count, depth, rate, child weight, rows, columns, L2",
-            "M2",
-            "M3",
-        ]
-        return table(head, rows)
+        rows = []
+        for step, trials in self.found["rule_trials"].items():
+            cheapest = min(trials, key=lambda one: (one["cost_paise"], one["trial"]))
+            for one in trials:
+                points = " ".join(str(value) for value in one["points"].values())
+                rows.append(
+                    [
+                        step,
+                        f"**{one['trial']}** (kept)" if one is cheapest else str(one["trial"]),
+                        points,
+                        f"{one['hold']} / {one['block']}",
+                        rupees(one["cost_paise"]),
+                        percent(one["false_alarm_rate"], 2),
+                    ]
+                )
+        head = ["Step", "Trial", "Points, in the order of rules.yaml", "Hold / block", "Cost"]
+        return table([*head, "False alarms"], rows)
 
 
 def loss_errors(bands: Any) -> tuple[float, list[float]]:
@@ -367,8 +401,11 @@ def write_results(found: Mapping[str, Any], settings: Settings, gates: ModelGate
         "- Truth comes from the simulator's scorer, also for payments that D0 refused.",
         "- Each interval treats one world as one observation. **Six worlds give wide "
         "intervals.** A difference whose interval includes 0 is not proven.",
-        f"- Unless a row says otherwise, a model learns with L2 and uses {chosen['calibration']} "
-        "calibration.",
+        f"- Unless a row says otherwise, a model learns with LC and uses {chosen['calibration']} "
+        "calibration. LC was chosen on these worlds, after L2 had failed the preview of G3 "
+        "([tuning-log.md](tuning-log.md)).",
+        "- The settings of the models come from an earlier search, made with L2 and the old D0. "
+        "They were not searched again.",
         "",
         "## The worlds and the rules",
         "",
@@ -376,6 +413,14 @@ def write_results(found: Mapping[str, Any], settings: Settings, gates: ModelGate
         "simulated.",
         "",
         *page.world_rows(),
+        "### A fairer opponent",
+        "",
+        "The old D0 was the best of 30 random sets of points. The new one comes from small changes "
+        "around it, and has three more rules about recent refusals. Both ran in the closed loop.",
+        "",
+        *page.old_and_new_rows(),
+        *page.precision_rows(["M0-old", "M0"]),
+        *page.points_rows(),
         "## Average precision",
         "",
         *page.precision_rows(MAIN),
@@ -405,14 +450,18 @@ def write_results(found: Mapping[str, Any], settings: Settings, gates: ModelGate
         *page.amounts_rows(),
         "## Late labels (LAB-4)",
         "",
-        "L0 calls every payment without a report genuine, in training and in calibration. L1 "
-        "trusts only payments that are 30 days old, and all reports. L2 averages the L1 model with "
-        "one that learned from analysts.",
+        "- **L0** calls every payment without a report genuine, in training and in calibration.",
+        "- **L0 with the delay** trains in the same way. Its calibration counts each report for "
+        "those that are still to come.",
+        "- **LC**, the main method, does that too, and adds the payments that analysts refused to "
+        "the calibration, each as the estimated share of refusals that are really fraud.",
+        "- **L1** trains only on payments that are 30 days old, and on all reports.",
+        "- **L2** averages the L1 model with one that learned from analysts.",
         "",
-        *page.precision_rows(["M3-L0", "M3-L1", "M3"]),
-        *page.difference_rows([("M3", "M3-L0"), ("M3-L1", "M3-L0"), ("M3", "M3-L1")]),
-        *page.value_rows(["M3-L0", "M3-L1", "M3"]),
-        *page.loss_rows(["M3-L0", "M3-L1", "M3"]),
+        *page.precision_rows(LATE),
+        *page.difference_rows([("M3", name) for name in LATE if name != "M3"]),
+        *page.value_rows(LATE),
+        *page.loss_rows(LATE),
         "The training sets of the first world:",
         "",
         *page.set_rows(),
@@ -463,11 +512,12 @@ def write_results(found: Mapping[str, Any], settings: Settings, gates: ModelGate
         "**A preview and not a pass.** The gate uses the 20 sealed test worlds.",
         "",
         *page.gate_rows(),
-        "## Every trial",
+        "## Every trial of the rules",
         "",
-        "The rules are judged by cost on the do-nothing run of all days. The models are judged by "
-        "average precision after two of the five trainings. M2 and M3 use the same draws. Trial 0 "
-        "of the rules is what was written by hand.",
+        "Judged by the true cost of all days. The first two steps use the do-nothing run, and the "
+        "last one the run in which the old D0 decides, so costs compare only within a step. The "
+        "first trial of the random points is what was written by hand. The search of the models is "
+        "in [tuning-log.md](tuning-log.md).",
         "",
         *page.trial_rows(),
     ]

@@ -33,6 +33,8 @@ class Calibration(Strict):
 class Search(Strict):
     trials: Annotated[int, Field(ge=1, le=30)]
     rounds: Annotated[tuple[Annotated[int, Field(ge=0)], ...], Field(min_length=1, strict=False)]
+    rule_changes: Count
+    refusal_changes: Count
 
 
 class Logistic(Strict):

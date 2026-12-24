@@ -32,19 +32,26 @@ class RiskJob:
         by_name = registry.by_name
         self._device_window = by_name["device_reported_card_share"].window or 0
         self._merchant_window = by_name["merchant_fraud_rate"].window or 0
+        if self._merchant_window < self._device_window:
+            raise ValueError("merchants must look back at least as far as devices")
         self._prior = registry.settings.merchant_prior_payments
-        self._keep = max(self._device_window, self._merchant_window)
+        # Payments are kept for the longer window, so all that are kept count for their merchant.
+        self._keep = self._merchant_window
         self._payments: dict[str, _Past] = {}  # oldest first
+        self._counts: dict[str, int] = {}  # merchant -> its payments among them
         self._waiting: list[FraudReport] = []
         self._fraud: dict[str, int] = {}  # reported payments, and when the bank learned it
         self._last_used: dict[str, dict[str, int]] = {}  # device -> card -> latest payment
+        self._devices: dict[str, set[str]] = {}  # card -> its devices, the same pairs
 
     def paid(self, payment: Payment, at_ms: int) -> None:
         """Remember one payment. Payments come in order of time."""
         self._payments[payment.payment_id] = _Past(
             at_ms, payment.card_id, payment.device_id, payment.merchant_id
         )
+        self._counts[payment.merchant_id] = self._counts.get(payment.merchant_id, 0) + 1
         self._last_used.setdefault(payment.device_id, {})[payment.card_id] = at_ms
+        self._devices.setdefault(payment.card_id, set()).add(payment.device_id)
 
     def reported(self, reports: Iterable[FraudReport]) -> None:
         """Add new reports, in the order in which they were learned."""
@@ -59,9 +66,8 @@ class RiskJob:
         payments, old = self._payments, now_ms - self._device_window
         cards = {payments[name].card_id for name in self._fraud}
         shares = {}
-        for device, used in self._last_used.items():
-            if cards.isdisjoint(used):
-                continue
+        for device in {device for card in cards for device in self._devices.get(card, ())}:
+            used = self._last_used[device]
             recent = {card for card, at in used.items() if at > old}
             if found := len(recent & cards):
                 shares[device] = found / len(recent)
@@ -73,14 +79,10 @@ class RiskJob:
         A merchant with few payments stays close to the average of all merchants.
         """
         self._learn(now_ms)
-        old = now_ms - self._merchant_window
-        counts: dict[str, int] = {}
-        frauds: dict[str, int] = {}
-        for name, past in self._payments.items():
-            if past.at_ms > old:
-                counts[past.merchant_id] = counts.get(past.merchant_id, 0) + 1
-                if name in self._fraud:
-                    frauds[past.merchant_id] = frauds.get(past.merchant_id, 0) + 1
+        counts, frauds = self._counts, dict[str, int]()
+        for name in self._fraud:
+            merchant = self._payments[name].merchant_id
+            frauds[merchant] = frauds.get(merchant, 0) + 1
         if not counts:
             return {}
         average = sum(frauds.values()) / sum(counts.values())
@@ -110,8 +112,14 @@ class RiskJob:
         for name in expired:
             past = self._payments.pop(name)
             self._fraud.pop(name, None)
+            self._counts[past.merchant_id] -= 1
+            if not self._counts[past.merchant_id]:
+                del self._counts[past.merchant_id]
             used = self._last_used.get(past.device_id, {})
             if used.get(past.card_id, now_ms) <= old:
                 del used[past.card_id]
+                self._devices[past.card_id].discard(past.device_id)
+                if not self._devices[past.card_id]:
+                    del self._devices[past.card_id]
                 if not used:
                     del self._last_used[past.device_id]

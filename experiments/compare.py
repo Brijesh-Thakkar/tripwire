@@ -132,7 +132,7 @@ def search_world(
     rows = np.concatenate([np.arange(one.start, one.stop) for one in judged])
     payments, found = scored(world, rows), []
     for params in trials:
-        recipe = Recipe(features=tuple(features), method="L2", params=params)
+        recipe = Recipe(features=tuple(features), method="LC", params=params)
         scores = []
         for one in judged:
             trained = train(world.log, recipe, one.cut_off_ms, registry, settings)
