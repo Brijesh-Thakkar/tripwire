@@ -166,11 +166,14 @@ class LabelEvent(Event):
         return self.card_id
 
 
-EVENTS: dict[str, type[DecisionEvent] | type[LabelEvent]] = {
+EVENTS: dict[str, type[Event]] = {
     "decision": DecisionEvent,
     "label": LabelEvent,
 }
-TOPICS = {"decisions.v1": DecisionEvent, "labels.v1": LabelEvent}
+TOPICS: dict[str, type[DecisionEvent | LabelEvent]] = {
+    "decisions.v1": DecisionEvent,
+    "labels.v1": LabelEvent,
+}
 
 
 def event_of(

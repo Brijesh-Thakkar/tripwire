@@ -1276,6 +1276,7 @@ serve = [
 ]
 store = [
     { name = "confluent-kafka" },
+    { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -1332,6 +1333,7 @@ serve = [
 ]
 store = [
     { name = "confluent-kafka", specifier = ">=2.16.2" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0.5" },
