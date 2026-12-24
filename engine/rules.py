@@ -116,6 +116,13 @@ class Rules:
                 total += points
         return total
 
+    def fitting(self, values: Sequence[float]) -> list[bool]:
+        """Say for each rule whether it fits, to explain a decision."""
+        return [
+            all(values[place] >= 0 and compare(values[place], limit) for place, compare, limit in t)
+            for t in self._tests
+        ]
+
     def decide(self, values: Sequence[float]) -> Action:
         score = self.score(values)
         if score >= self.tuned.block:
