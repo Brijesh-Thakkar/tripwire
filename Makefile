@@ -1,5 +1,5 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
-	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev money-dev final-eval \
+	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev money-dev final-eval bundle \
 	seal-test-seeds secrets up down reset itest parity
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
@@ -30,8 +30,11 @@ lint:
 types:
 	uv run --locked mypy
 
+# A busy computer can use fewer: make check TEST_WORKERS=2
+TEST_WORKERS ?= 4
+
 test:
-	uv run --locked pytest --cov --numprocesses 4 --dist loadfile
+	uv run --locked pytest --cov --numprocesses $(TEST_WORKERS) --dist loadfile
 	uv run --locked coverage report --include='sim/*' --fail-under=90 --format=total
 	uv run --locked coverage report --include='engine/*' --fail-under=90 --format=total
 	uv run --locked coverage report --include='learning/*' --fail-under=90 --format=total
@@ -97,6 +100,10 @@ money-dev:
 # A stopped run continues. A second full run asks for a reason.
 final-eval:
 	uv run --locked python -u -m experiments.final_eval
+
+# Trains what the live engine serves on one development world, and writes models/live/.
+bundle:
+	uv run --locked python -u -m experiments.make_bundle
 
 # The owner runs this once. It makes the secret test seeds and prints only their SHA-256 (SIM-7).
 seal-test-seeds:
