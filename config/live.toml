@@ -1,0 +1,35 @@
+# The live engine: time limits, load, and the limits of a fallback. EVERY VALUE IS AN ASSUMPTION
+# unless it names a requirement. Times are milliseconds and money is whole paise, simulated.
+
+[deadlines] # section 10 of docs/PRD.md
+total_ms = 150    # FAIL-1: from the last byte of a request to its answer
+valkey_ms = 20    # slower counts as "did not answer"
+kafka_ms = 50     # slower goes to the spool
+postgres_ms = 20  # only looks for an old answer to the same ID. Without it the decision goes on
+
+[load] # PERF-2
+most_at_once = 32     # more requests at the same time get 503 at once, and never wait in a line
+body_bytes = 16_384   # SEC-20
+threads = 32          # for waiting on Valkey
+scoring_threads = 2   # XGBoost works outside Python's lock, so a second one helps
+
+[breaker] # after this many failures in a row, nothing waits for a dead service any more
+failures = 3
+probe_ms = 250        # how often a background task looks whether it is back
+
+[fallback] # FAIL-2 and SEC-5: tighter than normal, never looser
+approve_up_to_paise = 200_000         # 2,000 rupees. 83% of normal payments are smaller
+approve_alone_up_to_paise = 50_000    # 500 rupees: section 10, when only the API is left
+approved_a_minute_paise = 1_200_000   # 12,000 rupees: 99% of normal minutes stay under it
+
+[repeats] # API-2
+remember = 50_000       # answers kept in the program itself
+valkey_keep_hours = 24  # and in Valkey
+postgres_keep_days = 120 # and in Postgres: no report of a fraud comes later than this
+
+[spool] # STR-1
+most_megabytes = 256  # then the spool counts as "cannot be written"
+send_every_ms = 200
+
+[held] # DEC-2
+check_every_ms = 5_000 # looks for held payments that nobody answered in time
