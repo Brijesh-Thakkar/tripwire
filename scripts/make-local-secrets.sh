@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates random passwords for the local Docker Compose stack in .secrets/. Prints no secret.
-# Usage: scripts/make-local-secrets.sh
+# Usage: scripts/make-local-secrets.sh [--missing]
+#   --missing  if .secrets exists, only add passwords that it does not have yet
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,13 +12,17 @@ fail() {
   exit 1
 }
 
-[ ! -e "$target" ] && [ ! -L "$target" ] || fail ".secrets already exists, nothing changed"
+# Files that hold one password each, and that no other file repeats. So one can be added later.
+single=(
+  api-service.token
+  postgres-superuser.password
+  postgres-migrator.password
+  postgres-pipeline.password
+  postgres-api.password
+  postgres-storage.password
+)
 
-# Build in a temporary folder, then rename, so .secrets is either complete or missing.
 umask 077
-work="$(mktemp -d "$root/.secrets.tmp.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
-
 # 256 random bits as hex, which needs no escaping in any of the files below.
 password() {
   local value
@@ -25,6 +30,26 @@ password() {
   [ "${#value}" -eq 64 ] || fail "could not read enough random bytes"
   printf '%s' "$value"
 }
+
+if [ "${1:-}" = "--missing" ] && [ -d "$target" ] && [ ! -L "$target" ]; then
+  [ -f "$target/kafka-jaas.conf" ] || fail ".secrets is not complete, nothing changed"
+  for file in "${single[@]}"; do
+    [ -e "$target/$file" ] && continue
+    work="$(mktemp "$target/.new.XXXXXX")"
+    trap 'rm -f "$work"' EXIT
+    password >"$work"
+    chmod 0444 "$work"
+    mv -nT "$work" "$target/$file"
+    echo "Added $file to .secrets/"
+  done
+  exit 0
+fi
+
+[ ! -e "$target" ] && [ ! -L "$target" ] || fail ".secrets already exists, nothing changed"
+
+# Build in a temporary folder, then rename, so .secrets is either complete or missing.
+work="$(mktemp -d "$root/.secrets.tmp.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
 
 sha256() {
   printf '%s' "$1" | sha256sum | cut -d ' ' -f 1
@@ -68,8 +93,8 @@ user api on #$(sha256 "$valkey_api") resetchannels ~tw:* -@all +@read +@write +@
 user health on #$(sha256 "$valkey_health") resetkeys resetchannels -@all +ping
 EOF
 
-for role in superuser migrator pipeline api; do
-  password >"$work/postgres-$role.password"
+for file in "${single[@]}"; do
+  password >"$work/$file"
 done
 
 # Containers run as other users and must read their own files, so the files are readable. On this
