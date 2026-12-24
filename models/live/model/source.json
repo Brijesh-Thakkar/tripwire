@@ -1,0 +1,23 @@
+{
+  "backup_data_sha256": [
+    "75cd75a23ec8f59bde28d01a3095500fa9bcb9b2d564771c8fd8d3fde1c693e4"
+  ],
+  "calibration": "platt",
+  "commit": "e30108ed693131aa07f3ab71a7427dc11c10b888",
+  "method": "LC",
+  "policy": "D3",
+  "recipe": {
+    "columns": 0.9,
+    "count": 398,
+    "depth": 5,
+    "kind": "trees",
+    "l2": 0.54713,
+    "min_child_weight": 1.10054,
+    "rate": 0.02656,
+    "rows": 0.835,
+    "sample_rate": 0.05
+  },
+  "trained_at_start_of_day": 61,
+  "world": "development world 1001, simulated",
+  "xgboost": "3.4.1"
+}

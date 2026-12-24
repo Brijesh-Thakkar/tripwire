@@ -1,0 +1,17 @@
+{
+  "declared_sha256": "5d880e79de18b347a2212dc43cee9298c8c3e94761f0eca3b2e3e8bab154382d",
+  "increasing": [],
+  "names": [
+    "amount_paise",
+    "hour",
+    "weekday",
+    "merchant_category",
+    "channel",
+    "shipping_matches",
+    "card_age_days",
+    "is_new_card"
+  ],
+  "sample_rates": [
+    0.05
+  ]
+}

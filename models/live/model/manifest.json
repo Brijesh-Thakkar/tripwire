@@ -1,0 +1,13 @@
+{
+  "files": {
+    "backup/calibration.json": "1cc22cb1450560aefb064d5ee14df2d0379d8d667db5c510799de835755cb556",
+    "backup/features.json": "a911ecdd06def3ee18684b45a54ed6b168b189eec68ddd8a020699fccc33a052",
+    "backup/part-0.ubj": "42dbea4068a40b7b699381f436c9d8d48906505de906f44c56969267f599d905",
+    "main/calibration.json": "37c59863de954e26f9f98d3a5f0f365b03510df1e0bfab8eb98b98740a1fc8ac",
+    "main/features.json": "d3bebe9dc2e733fe46006f8da09a1b927c1276b6314e5474f93ded6579bff673",
+    "main/part-0.ubj": "47ddfae6019450bd6ae19f7b2916c29653c784d12a2795ab2fffc85dde0dba81",
+    "metrics.json": "6825e68312bb458ba1dedac3e42e6a9fd79b06e7eb2571ac2c97589889cda728",
+    "source.json": "2b4ad2e8fa7adbd46e1bf2b4b4a83f13f045bb89d807ef303ac24c28860e7bef"
+  },
+  "version": 1
+}
