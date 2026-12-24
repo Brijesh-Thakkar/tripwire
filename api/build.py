@@ -70,11 +70,14 @@ def warm_up(engine: LiveEngine, registry: Registry) -> None:
         engine.decide(payment, found, 0)
 
 
-def valkey_client(host: str, user: str, password: str, wait_ms: int, connections: int) -> Redis:
+def valkey_client(
+    host: str, user: str, password: str, wait_ms: int, connections: int, port: int = 6379
+) -> Redis:
     """Return a client that gives up at once. The breaker and the fallback do the rest."""
     seconds = wait_ms / 1_000
     return Redis(
         host=host,
+        port=port,
         username=user,
         password=password,
         socket_timeout=seconds,
