@@ -76,6 +76,32 @@ jobs:
         if: ${{ always() }}
         run: docker compose --profile test down --volumes
 
+  # 100 payments a second for a minute. Fails if the API uses more than 350 MB (HOST-9), or if a
+  # decision is lost, doubled or an error. load.yml measures speed.
+  memory:
+    name: Memory under load
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create passwords for this run
+        run: make secrets
+      - name: Start everything
+        run: make up
+      - name: Send payments and check every decision
+        run: scripts/load-test.sh short "GitHub-hosted runner, one minute, not the published result"
+      - name: Show the service logs
+        if: ${{ failure() }}
+        run: docker compose logs --no-color --tail 200
+      - name: Shut down
+        if: ${{ always() }}
+        run: docker compose --profile test --profile load down --volumes
+
   secrets:
     name: Secrets in git history
     runs-on: ubuntu-26.04
@@ -235,7 +261,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [check, integration, secrets, deps, workflows, trivy, semgrep, codeql]
+    needs: [check, integration, memory, secrets, deps, workflows, trivy, semgrep, codeql]
     runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions: {}
