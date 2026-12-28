@@ -44,6 +44,7 @@ make rebuild-windows  # wipe the live windows and rebuild them from Kafka
 make replay-dead      # try the events that storage put aside again
 scripts/drill.sh      # stop each service during traffic, and check that nothing is lost
 make parity # compare 50,000 payments in both feature stores
+make load   # one minute at 100 payments a second. The numbers are not for publishing
 make down   # stop, and keep the data
 make reset  # stop, and delete the data after you confirm
 ```
@@ -67,6 +68,7 @@ make reset  # stop, and delete the data after you confirm
 - [Features](config/features.yaml), [why there are two stores](docs/decisions/0007-features-computed-twice.md) and the [evidence for gate G2](docs/g2-evidence.md)
 - [Model card](docs/model-card.md) (draft), [results on the development worlds](docs/results-dev.md) and [the choices about models](docs/decisions/0008-models-and-late-labels.md)
 - [The live engine, its fallbacks and the failure drill](docs/decisions/0010-the-live-engine.md)
+- [The load test](docs/decisions/0011-the-load-test.md). Its published numbers are not measured yet
 - [Security policy](SECURITY.md) and [evidence](docs/security-evidence.md)
 
 ## Licences
