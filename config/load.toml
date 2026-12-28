@@ -1,0 +1,35 @@
+# The load test (PERF-1, PERF-2). k6 sends payments at a fixed rate, however slow the answers are.
+
+[world] # where the payments come from: a development world
+seed = 1002
+days = 10
+payments = 60_000 # then they repeat with new names, so a round is like 8 days in a few minutes
+
+[limits]
+memory_bytes = 350_000_000 # HOST-9: the most that the API may use under load
+late_share = 0.01          # a step "breaks" if more than this share fails or is never sent
+late_ms = 150              # or if its p99 is slower than the deadline of FAIL-1
+
+# A fixed stage must answer everything. p99_ms is the target of section 10 of docs/PRD.md.
+[[full.fixed]]
+rate = 100
+seconds = 600
+p99_ms = 50
+
+[[full.fixed]]
+rate = 200
+seconds = 600
+p99_ms = 100
+
+[full.steps] # upwards until it breaks. Refusals are allowed here, and lost decisions never are
+first = 300
+by = 100
+last = 1_000
+# ASSUMPTION, for sizing: a payment takes 1.3 KB in Valkey, which refuses writes at 400 MB.
+# All stages together send 258,000. With longer steps, memory would break first, and not speed.
+seconds = 15
+
+[[short.fixed]] # to see that the test itself works. Its numbers are never published
+rate = 100
+seconds = 60
+p99_ms = 50

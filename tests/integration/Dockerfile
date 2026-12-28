@@ -30,5 +30,7 @@ COPY engine ./engine
 COPY experiments ./experiments
 COPY learning ./learning
 COPY tests ./tests
+# A new volume takes over this owner.
+RUN install --directory --owner=10001 --group=10001 --mode=0700 /load
 USER 10001:10001
 CMD ["pytest", "-m", "integration", "-p", "no:cacheprovider", "-p", "no:hypothesispytest", "--durations=5", "-v", "tests/integration"]

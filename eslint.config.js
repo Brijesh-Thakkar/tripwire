@@ -50,6 +50,10 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ["tests/load/*.js"], // k6 runs these, not Node.js
+    languageOptions: { globals: { __ENV: "readonly", console: "readonly", open: "readonly" } },
+  },
+  {
     // SEC-18: no raw HTML and no code from strings, in any file.
     extends: [noUnsanitized.configs.recommended],
     rules: {

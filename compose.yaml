@@ -236,6 +236,8 @@ services:
     mem_limit: 1g # it simulates the payments for the parity test
     environment:
       PARITY_PAYMENTS: ${PARITY_PAYMENTS:-5000}
+    volumes:
+      - load:/load
     tmpfs:
       - /tmp:size=32m
     secrets:
@@ -254,6 +256,29 @@ services:
       storage:
         condition: service_healthy
 
+  # Sends payments at a fixed rate (PERF-1). `itest` first writes them to the volume `load`.
+  k6:
+    <<: *hardening
+    profiles: [load]
+    image: grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8
+    user: "10001:10001" # the owner of the volume
+    mem_limit: 2g
+    environment:
+      K6_NO_USAGE_REPORT: "true"
+      API_URL: http://api:8000
+    command:
+      - run
+      - --quiet
+      - --log-format=raw
+      - --console-output=/load/answers.csv
+      - --summary-export=/load/summary.json
+      - /scripts/decide.js
+    volumes:
+      - ./tests/load/decide.js:/scripts/decide.js:ro
+      - load:/load
+    tmpfs: ["/tmp:size=1m"]
+    secrets: [api-service.token]
+
 networks:
   internal:
     internal: true
@@ -262,6 +287,7 @@ volumes:
   kafka-data:
   postgres-data:
   spool:
+  load: # what the load test sends and gets
 
 # Created by `make secrets`. Each service gets only the files listed under it.
 secrets:
