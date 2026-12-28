@@ -1,6 +1,6 @@
 .PHONY: setup tools format lint types test web-lint web-types web-test web-build web-smoke check \
 	scan-secrets scan-workflows scan-deps sim-report giveaway feature-report train-dev money-dev final-eval bundle \
-	seal-test-seeds secrets up down reset itest parity rebuild-windows replay-dead
+	seal-test-seeds secrets up down reset itest parity rebuild-windows replay-dead load
 
 # Keeps npm and Wrangler settings, caches and logs in this repo, not in the home folder.
 CACHE := $(CURDIR)/.cache
@@ -129,18 +129,23 @@ replay-dead:
 
 # Stops the stack and keeps its data.
 down:
-	docker compose --profile test down
+	docker compose --profile test --profile load down
 
 # Deletes the data of this project's stack, and nothing else. Keeps .secrets/.
 reset:
 	@printf 'This deletes the local Kafka and Postgres data. Type "reset" to go on: '; \
 		read -r answer && [ "$$answer" = reset ] || { echo "Nothing deleted."; exit 1; }
-	docker compose --profile test down --volumes
+	docker compose --profile test --profile load down --volumes
 
 # Tests logins and rights against the real services. Starts them if needed.
 itest:
 	@scripts/make-local-secrets.sh --missing
 	docker compose --profile test run --build --rm itest
+
+# One minute at 100 payments a second. Needs `make up` first. The result is not for publishing:
+# the published one comes from .github/workflows/load.yml.
+load:
+	scripts/load-test.sh short "this computer, not the published result"
 
 # Replays 50,000 payments through both feature stores and compares every value (FEAT-4).
 parity:
