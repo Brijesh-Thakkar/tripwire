@@ -23,6 +23,9 @@ from tests.integration.stack import HEADERS, URL, fresh, request
 
 AGAIN = 0.05  # the share of payments that are sent a second time after their answer
 PATIENCE = 120  # seconds until a caller gives up
+# Seconds between two tries: twice as long each time. With a short fixed pause, hundreds of callers
+# kept this program so busy during a long outage that none of them got a request out.
+FIRST_PAUSE, LONGEST_PAUSE = 0.25, 4.0
 
 
 async def drive(seconds: float, rate: int) -> tuple[dict[str, str], Counter[str], dict[str, Any]]:
@@ -36,20 +39,20 @@ async def drive(seconds: float, rate: int) -> tuple[dict[str, str], Counter[str]
     async with httpx.AsyncClient(headers=HEADERS, timeout=2, limits=limits) as client:
 
         async def send(body: dict[str, Any]) -> str:
-            end = time.monotonic() + PATIENCE
+            end, pause = time.monotonic() + PATIENCE, FIRST_PAUSE
             while time.monotonic() < end:
                 begin = time.monotonic()
                 try:
                     answer = await client.post(f"{URL}/api/v1/decisions", json=body)
                 except httpx.HTTPError as problem:
                     codes[type(problem).__name__] += 1
-                    await asyncio.sleep(0.25)
-                    continue
-                took.append(time.monotonic() - begin)
-                codes[str(answer.status_code)] += 1
-                if answer.status_code == 200:
-                    return str(answer.json()["action"])
-                await asyncio.sleep(0.25)
+                else:
+                    took.append(time.monotonic() - begin)
+                    codes[str(answer.status_code)] += 1
+                    if answer.status_code == 200:
+                        return str(answer.json()["action"])
+                await asyncio.sleep(pause * rng.uniform(0.5, 1))
+                pause = min(2 * pause, LONGEST_PAUSE)
             raise TimeoutError("never answered")
 
         async def one(place: int) -> None:
