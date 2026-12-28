@@ -21,20 +21,50 @@ dependencies = [
 [tool.uv]
 package = false
 exclude-newer = "7 days" # skip releases too new to have been checked by others
+default-groups = ["dev", "serve", "store", "migrate"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "hypothesis>=6.175.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.7",
+    "schemathesis>=4.36.2",
     "types-pyyaml>=6.0.12.20261215",
+]
+migrate = [
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.10",
 ]
 security = [
     "pip-audit>=2.10.1",
     "zizmor>=1.33.1",
+]
+# What each container installs, and nothing else (SEC-30): uv sync --only-group NAME
+serve = [
+    "confluent-kafka>=2.16.2",
+    "fastapi>=0.168.1",
+    "httptools>=0.9.0",
+    "numpy>=2.5.5",
+    "psycopg[binary]>=3.3.10",
+    "psycopg-pool>=3.3.4",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "redis>=8.2.1",
+    "uvicorn>=0.58.0",
+    "uvloop>=0.24.0",
+    "xgboost-cpu>=3.4.1",
+]
+store = [
+    "confluent-kafka>=2.16.2",
+    "numpy>=2.5.5",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "redis>=8.2.1",
 ]
 
 [tool.ruff]

@@ -1,0 +1,64 @@
+# The load test that is published (PERF-1 to PERF-3, gate G6). Started by hand only.
+# The numbers are those of this runner. They say nothing about the speed of the public site.
+name: Load test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Two tests at once would not disturb each other, but one result at a time is easier to follow.
+concurrency:
+  group: load
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  load:
+    name: 100 and 200 payments a second, then upwards
+    runs-on: ubuntu-26.04 # the standard runner of a public repository: 4 cores, 16 GB
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write down the hardware and the settings
+        run: |
+          mkdir -p out/load
+          {
+            echo "commit $GITHUB_SHA"
+            nproc
+            lscpu
+            free --mebi
+            docker version
+          } >out/load/hardware.txt
+          cp config/load.toml config/live.toml compose.yaml out/load/
+      - name: Create passwords for this run
+        run: make secrets
+      - name: Start everything
+        run: make up
+      - name: Run the load test and check every decision
+        run: scripts/load-test.sh full "GitHub-hosted runner, ubuntu-26.04, k6 on the same machine"
+      - name: Show the service logs
+        if: ${{ failure() }}
+        run: docker compose logs --no-color --tail 200
+      - name: Show the result on the page of this run
+        if: ${{ always() }}
+        run: cat out/load/report.txt >>"$GITHUB_STEP_SUMMARY"
+      - name: Upload the raw output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: load-test
+          path: out/load/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Shut down
+        if: ${{ always() }}
+        run: docker compose --profile test --profile load down --volumes

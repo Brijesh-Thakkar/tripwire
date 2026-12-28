@@ -1,0 +1,362 @@
+{
+  "book": {
+    "last_resort": "approve",
+    "point_step": 5,
+    "rules": [
+      {
+        "after_refusals": false,
+        "name": "device_shared",
+        "points": 30,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 4.0,
+            "at_most": null,
+            "feature": "device_cards_1d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "device_shared_by_many",
+        "points": 30,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 8.0,
+            "at_most": null,
+            "feature": "device_cards_7d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "device_burst",
+        "points": 20,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 5.0,
+            "at_most": null,
+            "feature": "device_count_10m",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "device_tests_cards",
+        "points": 20,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 3.0,
+            "at_most": null,
+            "feature": "device_count_1h",
+            "is": null
+          },
+          {
+            "at_least": 0.5,
+            "at_most": null,
+            "feature": "device_tiny_share_1h",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "address_shared",
+        "points": 15,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 5.0,
+            "at_most": null,
+            "feature": "address_cards_1d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "new_device",
+        "points": 15,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 1.0,
+            "at_most": null,
+            "feature": "device_new_for_card",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "new_device_and_large",
+        "points": 20,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 1.0,
+            "at_most": null,
+            "feature": "device_new_for_card",
+            "is": null
+          },
+          {
+            "at_least": 2.0,
+            "at_most": null,
+            "feature": "amount_to_card_mean_30d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "new_merchant_and_large",
+        "points": 10,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 1.0,
+            "at_most": null,
+            "feature": "merchant_new_for_card",
+            "is": null
+          },
+          {
+            "at_least": 3.0,
+            "at_most": null,
+            "feature": "amount_to_card_mean_30d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "largest_for_card",
+        "points": 10,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 1.5,
+            "at_most": null,
+            "feature": "amount_to_card_max_30d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "large_amount",
+        "points": 10,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 1000000.0,
+            "at_most": null,
+            "feature": "amount_paise",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "card_burst",
+        "points": 10,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 3.0,
+            "at_most": null,
+            "feature": "card_count_1h",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "night",
+        "points": 5,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": null,
+            "at_most": 5.0,
+            "feature": "hour",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "risky_merchant",
+        "points": 10,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 0.01,
+            "at_most": null,
+            "feature": "merchant_fraud_rate",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "other_city",
+        "points": 5,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": null,
+            "at_most": 0.0,
+            "feature": "shipping_matches",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": false,
+        "name": "paid_in_a_shop",
+        "points": -20,
+        "range": [
+          -60,
+          0
+        ],
+        "when": [
+          {
+            "at_least": null,
+            "at_most": null,
+            "feature": "channel",
+            "is": "shop"
+          }
+        ]
+      },
+      {
+        "after_refusals": true,
+        "name": "card_refused",
+        "points": 0,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 1.0,
+            "at_most": null,
+            "feature": "card_declines_1d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": true,
+        "name": "device_refused",
+        "points": 0,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 2.0,
+            "at_most": null,
+            "feature": "device_declines_1d",
+            "is": null
+          }
+        ]
+      },
+      {
+        "after_refusals": true,
+        "name": "address_refused",
+        "points": 0,
+        "range": [
+          0,
+          60
+        ],
+        "when": [
+          {
+            "at_least": 2.0,
+            "at_most": null,
+            "feature": "address_declines_1d",
+            "is": null
+          },
+          {
+            "at_least": null,
+            "at_most": 0.0,
+            "feature": "address_is_hub",
+            "is": null
+          }
+        ]
+      }
+    ]
+  },
+  "tuned": {
+    "block": 55,
+    "hold": 35,
+    "points": {
+      "address_refused": 5,
+      "address_shared": 30,
+      "card_burst": 0,
+      "card_refused": 55,
+      "device_burst": 5,
+      "device_refused": 40,
+      "device_shared": 55,
+      "device_shared_by_many": 40,
+      "device_tests_cards": 5,
+      "large_amount": 15,
+      "largest_for_card": 0,
+      "new_device": 15,
+      "new_device_and_large": 10,
+      "new_merchant_and_large": 10,
+      "night": 20,
+      "other_city": 0,
+      "paid_in_a_shop": -45,
+      "risky_merchant": 20
+    }
+  }
+}

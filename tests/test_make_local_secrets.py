@@ -14,20 +14,22 @@ from tests.commands import REPO, run
 
 SECRET = re.compile(r"[0-9a-f]{64}")
 PASSWORD_FILES = {
+    "api-service.token",
     "valkey-api.password",
     "valkey-health.password",
     "postgres-superuser.password",
     "postgres-migrator.password",
     "postgres-pipeline.password",
     "postgres-api.password",
+    "postgres-storage.password",
 }
 KAFKA_LOGINS = {"admin", "api", "storage"}
 
 
-def make_secrets(root: Path) -> subprocess.CompletedProcess[str]:
+def make_secrets(root: Path, *options: str) -> subprocess.CompletedProcess[str]:
     (root / "scripts").mkdir(exist_ok=True)
     shutil.copy(REPO / "scripts/make-local-secrets.sh", root / "scripts")
-    return run(root / "scripts/make-local-secrets.sh", cwd=root)
+    return run(root / "scripts/make-local-secrets.sh", *options, cwd=root)
 
 
 @pytest.fixture
@@ -102,6 +104,29 @@ def test_refuses_to_replace_existing_secrets(secrets: Path) -> None:
     assert result.returncode == 1
     assert "already exists" in result.stderr
     assert {file.name: file.read_bytes() for file in secrets.iterdir()} == before
+
+
+def test_adds_only_what_is_missing(secrets: Path) -> None:
+    """An older .secrets gets the passwords of new services, and keeps all that it has."""
+    (secrets / "api-service.token").unlink()
+    (secrets / "postgres-storage.password").unlink()
+    before = {file.name: file.read_bytes() for file in secrets.iterdir()}
+    result = make_secrets(secrets.parent, "--missing")
+    assert result.returncode == 0, result.stderr
+    assert not SECRET.search(result.stdout + result.stderr)
+    after = {file.name: file.read_bytes() for file in secrets.iterdir()}
+    assert before.items() <= after.items()
+    new = {after[name].decode() for name in after.keys() - before.keys()}
+    assert after.keys() - before.keys() == {"api-service.token", "postgres-storage.password"}
+    assert len(new) == 2
+    assert all(SECRET.fullmatch(value) for value in new)
+    assert (secrets / "api-service.token").stat().st_mode & 0o777 == 0o444
+
+
+def test_never_completes_a_folder_that_it_did_not_make(tmp_path: Path) -> None:
+    (tmp_path / ".secrets").mkdir()
+    assert make_secrets(tmp_path, "--missing").returncode == 1
+    assert list((tmp_path / ".secrets").iterdir()) == []
 
 
 def test_refuses_an_existing_empty_folder(tmp_path: Path) -> None:

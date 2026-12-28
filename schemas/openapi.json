@@ -1,0 +1,476 @@
+{
+  "components": {
+    "schemas": {
+      "Answer": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "approve",
+              "block",
+              "review"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "message"
+        ],
+        "title": "Answer",
+        "type": "object"
+      },
+      "FieldProblem": {
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "problem"
+        ],
+        "title": "FieldProblem",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "Health",
+        "type": "object"
+      },
+      "PaymentRequest": {
+        "additionalProperties": false,
+        "description": "One payment to decide. Unknown fields are refused (API-1).",
+        "properties": {
+          "address_id": {
+            "pattern": "^net_[a-z2-7]{16}$",
+            "title": "Address Id",
+            "type": "string"
+          },
+          "age_band": {
+            "enum": [
+              "18-25",
+              "26-35",
+              "36-50",
+              "51+"
+            ],
+            "title": "Age Band",
+            "type": "string"
+          },
+          "amount_paise": {
+            "maximum": 100000000.0,
+            "minimum": 1.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "card_age_days": {
+            "maximum": 36500.0,
+            "minimum": 0.0,
+            "title": "Card Age Days",
+            "type": "integer"
+          },
+          "card_id": {
+            "pattern": "^crd_[a-z2-7]{16}$",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "card_limit_paise": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Limit Paise"
+          },
+          "card_reported_stolen": {
+            "default": false,
+            "title": "Card Reported Stolen",
+            "type": "boolean"
+          },
+          "category": {
+            "enum": [
+              "grocery",
+              "food",
+              "fuel",
+              "fashion",
+              "electronics",
+              "travel",
+              "health",
+              "recharge",
+              "digital",
+              "home"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "app",
+              "web",
+              "shop"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "city_tier": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "City Tier",
+            "type": "integer"
+          },
+          "client_time_ms": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Time Ms"
+          },
+          "device_id": {
+            "pattern": "^dev_[a-z2-7]{16}$",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "merchant_id": {
+            "pattern": "^mer_[a-z2-7]{16}$",
+            "title": "Merchant Id",
+            "type": "string"
+          },
+          "payment_id": {
+            "pattern": "^pay_[a-z2-7]{16}$",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "shipping_matches": {
+            "title": "Shipping Matches",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "payment_id",
+          "amount_paise",
+          "card_id",
+          "device_id",
+          "merchant_id",
+          "address_id",
+          "category",
+          "channel",
+          "card_age_days",
+          "shipping_matches",
+          "city_tier",
+          "age_band"
+        ],
+        "title": "PaymentRequest",
+        "type": "object"
+      },
+      "Problem": {
+        "description": "RFC 9457. It names what was wrong with the request, and nothing about the inside.",
+        "properties": {
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldProblem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "maximum": 599.0,
+            "minimum": 400.0,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "request_id"
+        ],
+        "title": "Problem",
+        "type": "object"
+      },
+      "Readiness": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready",
+          "checks"
+        ],
+        "title": "Readiness",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Decides simulated payments. No real payment, card or person is involved.",
+    "title": "Tripwire",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/decisions": {
+      "post": {
+        "description": "Decide one payment. Sending it again returns the same answer (API-2).",
+        "operationId": "decide_api_v1_decisions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request cannot be read"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A valid service token is needed"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request took too long to arrive"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "This payment ID was already used with other content"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request is not valid"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No decision was made. Try again with the same payment ID"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide"
+      }
+    },
+    "/healthz": {
+      "get": {
+        "description": "Say that the program runs. Asks nothing else (HOST-2).",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz"
+      }
+    },
+    "/metrics": {
+      "get": {
+        "description": "Return counters and memory use, in the text format of Prometheus.",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A valid service token is needed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Metrics"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "Ask every dependency. Only a deployment calls it.",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Not ready"
+          }
+        },
+        "summary": "Readyz"
+      }
+    }
+  }
+}

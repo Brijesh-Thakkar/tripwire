@@ -1,0 +1,385 @@
+{
+  "$defs": {
+    "ExpectedCosts": {
+      "properties": {
+        "approve_paise": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Approve Paise",
+          "type": "integer"
+        },
+        "block_paise": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Block Paise",
+          "type": "integer"
+        },
+        "review_paise": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Review Paise",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "approve_paise",
+        "block_paise",
+        "review_paise"
+      ],
+      "title": "ExpectedCosts",
+      "type": "object"
+    },
+    "PaidWith": {
+      "description": "One payment, as the caller sent it.",
+      "properties": {
+        "address_id": {
+          "pattern": "^net_[a-z2-7]{16}$",
+          "title": "Address Id",
+          "type": "string"
+        },
+        "age_band": {
+          "enum": [
+            "18-25",
+            "26-35",
+            "36-50",
+            "51+"
+          ],
+          "title": "Age Band",
+          "type": "string"
+        },
+        "amount_paise": {
+          "maximum": 100000000,
+          "minimum": 1,
+          "title": "Amount Paise",
+          "type": "integer"
+        },
+        "card_age_days": {
+          "maximum": 36500,
+          "minimum": 0,
+          "title": "Card Age Days",
+          "type": "integer"
+        },
+        "card_id": {
+          "pattern": "^crd_[a-z2-7]{16}$",
+          "title": "Card Id",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "grocery",
+            "food",
+            "fuel",
+            "fashion",
+            "electronics",
+            "travel",
+            "health",
+            "recharge",
+            "digital",
+            "home"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "channel": {
+          "enum": [
+            "app",
+            "web",
+            "shop"
+          ],
+          "title": "Channel",
+          "type": "string"
+        },
+        "city_tier": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "City Tier",
+          "type": "integer"
+        },
+        "client_time_ms": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Time Ms"
+        },
+        "device_id": {
+          "pattern": "^dev_[a-z2-7]{16}$",
+          "title": "Device Id",
+          "type": "string"
+        },
+        "merchant_id": {
+          "pattern": "^mer_[a-z2-7]{16}$",
+          "title": "Merchant Id",
+          "type": "string"
+        },
+        "payment_id": {
+          "pattern": "^pay_[a-z2-7]{16}$",
+          "title": "Payment Id",
+          "type": "string"
+        },
+        "shipping_matches": {
+          "title": "Shipping Matches",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "payment_id",
+        "amount_paise",
+        "card_id",
+        "device_id",
+        "merchant_id",
+        "address_id",
+        "category",
+        "channel",
+        "card_age_days",
+        "shipping_matches",
+        "city_tier",
+        "age_band"
+      ],
+      "title": "PaidWith",
+      "type": "object"
+    }
+  },
+  "description": "One decision with everything it depended on, so that it can be worked out again (DEC-7).",
+  "properties": {
+    "action": {
+      "enum": [
+        "approve",
+        "block",
+        "review"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "answer_by_ms": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Answer By Ms"
+    },
+    "at_ms": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "At Ms",
+      "type": "integer"
+    },
+    "bundle": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{16,64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Bundle"
+    },
+    "chance": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Chance"
+    },
+    "content_hash": {
+      "pattern": "^[0-9a-f]{16,64}$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "costs": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExpectedCosts"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "day_ms": {
+      "exclusiveMaximum": 86400000,
+      "minimum": 0,
+      "title": "Day Ms",
+      "type": "integer"
+    },
+    "decided_by": {
+      "pattern": "^[a-z_]{1,40}$",
+      "title": "Decided By",
+      "type": "string"
+    },
+    "fallbacks": {
+      "items": {
+        "enum": [
+          "valkey",
+          "windows",
+          "model",
+          "alone",
+          "kafka",
+          "postgres"
+        ],
+        "type": "string"
+      },
+      "maxItems": 6,
+      "title": "Fallbacks",
+      "type": "array"
+    },
+    "features": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "maxProperties": 80,
+      "title": "Features",
+      "type": "object"
+    },
+    "if_unanswered": {
+      "enum": [
+        "approve",
+        "block"
+      ],
+      "title": "If Unanswered",
+      "type": "string"
+    },
+    "in_windows": {
+      "title": "In Windows",
+      "type": "boolean"
+    },
+    "model_p": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model P"
+    },
+    "model_version": {
+      "pattern": "^[0-9a-f]{16,64}$",
+      "title": "Model Version",
+      "type": "string"
+    },
+    "p": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "P"
+    },
+    "payment": {
+      "$ref": "#/$defs/PaidWith"
+    },
+    "policy_version": {
+      "pattern": "^[0-9a-f]{16,64}$",
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 300,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "refusals": {
+      "maximum": 1000,
+      "minimum": 0,
+      "title": "Refusals",
+      "type": "integer"
+    },
+    "request_id": {
+      "pattern": "^[0-9a-f]{32}$",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "slot_price_paise": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Slot Price Paise"
+    },
+    "slots_taken": {
+      "maximum": 1000000,
+      "minimum": 0,
+      "title": "Slots Taken",
+      "type": "integer"
+    },
+    "type": {
+      "const": "decision",
+      "default": "decision",
+      "title": "Type",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "request_id",
+    "content_hash",
+    "payment",
+    "at_ms",
+    "action",
+    "if_unanswered",
+    "answer_by_ms",
+    "decided_by",
+    "fallbacks",
+    "model_p",
+    "p",
+    "costs",
+    "slot_price_paise",
+    "slots_taken",
+    "day_ms",
+    "refusals",
+    "chance",
+    "policy_version",
+    "model_version",
+    "bundle",
+    "in_windows",
+    "features",
+    "reasons"
+  ],
+  "title": "DecisionEvent",
+  "type": "object"
+}

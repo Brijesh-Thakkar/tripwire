@@ -6,7 +6,7 @@ All payments are simulated. No real payments, cards or people are involved.
 
 ## Status
 
-Early build. The simulator is complete: genuine customers, eight fraud types, reactions to decisions, late labels and true costs. The 65 live features are complete, in memory and in Valkey, with proof that both give the same values. The tuned rules, logistic regression, XGBoost, calibration, late labels, reasons and model bundles are built, and compared on the development worlds. The cost rule and the API are not built yet.
+Early build. The simulator is complete: genuine customers, eight fraud types, reactions to decisions, late labels and true costs. The 65 live features are complete, in memory and in Valkey, with proof that both give the same values. The tuned rules, logistic regression, XGBoost, calibration, late labels, reasons and model bundles are built, and compared on the development worlds. So are the cost rule and the live engine: one API that decides a payment, with Kafka as the record, Postgres as the store, and tighter limits when a part fails. The public site, sign-in and safe releases are not built yet.
 
 ## Results
 
@@ -35,12 +35,16 @@ make scan-deps       # pip-audit and npm audit on every locked package
 
 ### Local services
 
-Kafka, Valkey and Postgres run in Docker Compose. You need [Docker](https://docs.docker.com/engine/install/) with Compose, and about 2 GB of free memory.
+The API, the storage consumer, Kafka, Valkey and Postgres run in Docker Compose. You need [Docker](https://docs.docker.com/engine/install/) with Compose, and about 2 GB of free memory.
 
 ```bash
 make up     # create passwords if missing, start, and wait until healthy
-make itest  # test the logins and rights against the real services
+make itest  # test everything against the real services
+make rebuild-windows  # wipe the live windows and rebuild them from Kafka
+make replay-dead      # try the events that storage put aside again
+scripts/drill.sh      # stop each service during traffic, and check that nothing is lost
 make parity # compare 50,000 payments in both feature stores
+make load   # one minute at 100 payments a second. The numbers are not for publishing
 make down   # stop, and keep the data
 make reset  # stop, and delete the data after you confirm
 ```
@@ -63,6 +67,8 @@ make reset  # stop, and delete the data after you confirm
 - [Simulator spec](docs/simulator-spec.md), its [changes](docs/simulator-changes.md) and the [evidence for gate G1](docs/g1-evidence.md)
 - [Features](config/features.yaml), [why there are two stores](docs/decisions/0007-features-computed-twice.md) and the [evidence for gate G2](docs/g2-evidence.md)
 - [Model card](docs/model-card.md) (draft), [results on the development worlds](docs/results-dev.md) and [the choices about models](docs/decisions/0008-models-and-late-labels.md)
+- [The live engine, its fallbacks and the failure drill](docs/decisions/0010-the-live-engine.md)
+- [The load test](docs/decisions/0011-the-load-test.md). Its published numbers are not measured yet
 - [Security policy](SECURITY.md) and [evidence](docs/security-evidence.md)
 
 ## Licences

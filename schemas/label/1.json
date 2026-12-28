@@ -1,0 +1,77 @@
+{
+  "description": "What somebody said about a payment, and who it was (LAB-1, SEC-7).",
+  "properties": {
+    "card_id": {
+      "pattern": "^crd_[a-z2-7]{16}$",
+      "title": "Card Id",
+      "type": "string"
+    },
+    "given_by": {
+      "pattern": "^[a-z][a-z0-9_-]{2,39}$",
+      "title": "Given By",
+      "type": "string"
+    },
+    "happened_at_ms": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Happened At Ms",
+      "type": "integer"
+    },
+    "known_at_ms": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Known At Ms",
+      "type": "integer"
+    },
+    "label_id": {
+      "pattern": "^lbl_[a-z2-7]{16}$",
+      "title": "Label Id",
+      "type": "string"
+    },
+    "payment_id": {
+      "pattern": "^pay_[a-z2-7]{16}$",
+      "title": "Payment Id",
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "customer",
+        "analyst"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "type": {
+      "const": "label",
+      "default": "label",
+      "title": "Type",
+      "type": "string"
+    },
+    "value": {
+      "enum": [
+        "genuine",
+        "fraud"
+      ],
+      "title": "Value",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "label_id",
+    "payment_id",
+    "card_id",
+    "value",
+    "source",
+    "given_by",
+    "happened_at_ms",
+    "known_at_ms"
+  ],
+  "title": "LabelEvent",
+  "type": "object"
+}

@@ -155,6 +155,8 @@ def test_refuses_a_missing_login() -> None:
     ("login", "topic"),
     [
         pytest.param("storage", "decisions.v1", id="storage-writes"),
+        pytest.param("storage", "labels.v1", id="storage-writes-labels"),
+        pytest.param("api", "storage-dead.v1", id="api-writes-dead-letters"),
         pytest.param("api", "labels.v1", id="api-writes-another-topic"),
         pytest.param("api", "model-control.v1", id="api-changes-the-model"),
         pytest.param("api", "unknown.v1", id="unknown-topic"),
@@ -167,7 +169,10 @@ def test_refuses_to_write(login: str, topic: str) -> None:
 
 def test_api_cannot_read() -> None:
     # Reading from a fixed position uses no group, so the topic rule alone is tested.
-    consumer = Consumer(settings("api") | {"group.id": "storage-itest"})
+    # No automatic commits, or the client asks for the group too, and either error can be first.
+    consumer = Consumer(
+        settings("api") | {"group.id": "storage-itest", "enable.auto.commit": False}
+    )
     try:
         consumer.assign([TopicPartition("decisions.v1", 0, 0)])
         assert error_code(first_result(consumer)) == KafkaError.TOPIC_AUTHORIZATION_FAILED
